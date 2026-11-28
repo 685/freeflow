@@ -19,6 +19,7 @@ mod saved_edits;
 mod source_control;
 mod state;
 mod store_upload;
+mod supabase_admin;
 mod theme;
 mod view;
 mod web_publish;

@@ -48,6 +48,9 @@ pub(crate) enum View {
     AgentSettings {
         project: String,
     },
+    SupabaseAdmin {
+        panel: std::rc::Rc<crate::supabase_admin::Panel>,
+    },
     Theme {
         project: String,
         config: Value,
@@ -254,7 +257,7 @@ pub(crate) fn open(view: View, title: &str, description: &str, body: String) {
     }
 }
 
-fn button(id: &str, label: &str, symbol: &str, style: &str) -> String {
+pub(crate) fn button(id: &str, label: &str, symbol: &str, style: &str) -> String {
     let icon = if symbol.is_empty() {
         String::new()
     } else {
@@ -269,14 +272,14 @@ fn button(id: &str, label: &str, symbol: &str, style: &str) -> String {
     )
 }
 
-fn submit(label: &str) -> String {
+pub(crate) fn submit(label: &str) -> String {
     format!(
         r#"<button type="submit" class="button primary">{}</button>"#,
         h(label)
     )
 }
 
-fn field(name: &str, label: &str, value: &str, attrs: &str, help: &str) -> String {
+pub(crate) fn field(name: &str, label: &str, value: &str, attrs: &str, help: &str) -> String {
     let help = if help.is_empty() {
         String::new()
     } else {
@@ -290,7 +293,7 @@ fn field(name: &str, label: &str, value: &str, attrs: &str, help: &str) -> Strin
     )
 }
 
-fn form(content: &str, actions: &str) -> String {
+pub(crate) fn form(content: &str, actions: &str) -> String {
     format!(r#"<form class="form">{content}{MSG}<div class="form-footer">{actions}</div></form>"#)
 }
 
@@ -302,11 +305,11 @@ fn callout(content: &str, warning: bool) -> String {
     )
 }
 
-fn code(value: &str) -> String {
+pub(crate) fn code(value: &str) -> String {
     format!(r#"<pre class="code-card" tabindex="0">{}</pre>"#, h(value))
 }
 
-fn external(url: &str, label: &str) -> String {
+pub(crate) fn external(url: &str, label: &str) -> String {
     format!(
         r#"<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>"#,
         h(url),
@@ -633,6 +636,14 @@ pub async fn backends(selected: &str) -> Result {
     } else {
         submit(&format!("Connect {name}"))
     };
+    let management = if firebase {
+        String::new()
+    } else {
+        format!(
+            r#"<div class="form-footer">{}</div>"#,
+            button("supabase-manage", "Database tools", "database", "outline")
+        )
+    };
     open(
         View::Backend {
             project,
@@ -641,7 +652,7 @@ pub async fn backends(selected: &str) -> Result {
         },
         "Backends",
         "Connect your Flutter app to a project you own.",
-        tabs + &form(&content, &actions),
+        tabs + &management + &form(&content, &actions),
     );
     Ok(())
 }
@@ -1167,6 +1178,9 @@ pub(crate) fn form_data(form: &Element) -> Value {
 
 async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
     match view {
+        View::SupabaseAdmin { panel } => {
+            crate::supabase_admin::submit_action(&panel, version, input).await?;
+        }
         View::PlanTheme {
             project,
             generation,
@@ -1325,6 +1339,9 @@ async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
 
 async fn act(view: View, version: u64, action: &str, element: &Element) -> Result {
     match view {
+        View::SupabaseAdmin { panel } => {
+            crate::supabase_admin::act(&panel, version, action, element).await?;
+        }
         View::DartActions { actions } => {
             crate::editor_assist::actions::apply(&actions, version, action)?
         }
@@ -1462,6 +1479,7 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
             config,
         } => match action {
             "firebase" | "supabase" => backends(action).await?,
+            "supabase-manage" if provider == "supabase" => crate::supabase_admin::open().await?,
             "copy-defines" => copy(string(&config["definesFile"]), "Dart defines path").await?,
             "disconnect" => {
                 configure_backend(version, project, provider, json!({"enabled":false})).await?

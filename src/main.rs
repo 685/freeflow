@@ -24,6 +24,7 @@ mod property_values;
 mod server;
 mod signing;
 mod stores;
+mod supabase;
 #[cfg(test)]
 mod tests;
 mod visual;

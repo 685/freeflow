@@ -93,6 +93,10 @@ Freeflow templates call **FreeflowBackends.initialize()**. For an imported app, 
 
 Freeflow passes public client configuration with **--dart-define-from-file**. Find the config path under **Backends → Build outside Freeflow**. Source exports leave this file and Android signing credentials in their local folders. See [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup) and [Supabase for Flutter](https://supabase.com/docs/guides/getting-started/quickstarts/flutter).
 
+Open **Backends → Supabase → Database tools** to select a local Supabase database or a project available to your signed-in Supabase CLI account. Install [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) 3.4 or newer on PATH. Use **New migration** to edit SQL in **supabase/migrations**, then **Preview pending migrations** to review the plan for the selected database. **Create sample data** reads the selected table's columns. Enter an existing test account's email to fill a foreign key to **auth.users**, or leave the email blank for a table that can accept rows without an owner. Review the SQL before inserting the rows.
+
+Use **Edge Functions** in Database tools to create and edit an **index.ts** function. With a cloud project selected, review the function and shared source files before deployment. **Set secret** sends a single-line value to the selected project's Edge environment.
+
 ## Export and submit
 
 | Target | Output | What you need |
