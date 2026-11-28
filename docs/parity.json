@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "date": "2026-11-28",
-  "evaluatedCodeCommit": "bf0f60e4990c7fd3843bda78fba32ed3dc55867f",
+  "date": "2026-11-29",
+  "evaluatedCodeCommit": "94527e7107807b64c83c7db7c88062d884d0ffff",
   "target": "Öffentlich dokumentierte Dreamflow-Funktionen",
   "method": {
     "unit": "Ein Abnahmepunkt pro aufgeführtem Nutzervorgang; alle Punkte gleich gewichtet.",
@@ -40,10 +40,13 @@
     "prepublish": "https://docs.dreamflow.com/publish/pre-checks-before-publishing/"
   },
   "verification": {
-    "review": "Quellcodeprüfung am 2026-11-28. Projektstart, Agent, Screen Planner, Git und native Android-Exporte in der Vergleichsliste aktualisiert.",
+    "review": "Quellcodeprüfung am 2026-11-29. Supabase-Projektauswahl, Migrationen, Beispieldaten, Edge Functions und Secrets geprüft.",
     "ci": "https://github.com/685/freeflow/actions/workflows/check.yml",
-    "ciScope": "Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 69 erfolgreiche Rust-Tests und den WASM-Build.",
+    "ciScope": "Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 70 erfolgreiche Rust-Tests und den WASM-Build.",
     "existingRuntimeEvidence": [
+      "Browser und Supabase CLI 3.4.0 führten SQL-Migrationen gegen eine isolierte PostgreSQL-Testdatenbank (PGlite) aus. Tabellen, Index, RLS, die Historie, die Vorschau und der Schutz vor veralteten Migrationen wurden geprüft.",
+      "Der Beispieldaten-Workflow erzeugte typisierte Zeilen anhand der echten PostgreSQL-Spalten. Eine Auth-Testtabelle lieferte die Nutzer-ID. Eine zweite Auth-Identität konnte die ersten Testzeilen aufgrund der RLS-Regel nicht sehen. Die Wiederholung einer Anfrage erzeugte keine Duplikate.",
+      "Projektauswahl, Edge-Function-Upload und Secrets liefen über die echte Supabase-CLI gegen eine lokale Simulation der Management API. Geprüft wurden die Kontozuordnung im Test, das Zielprojekt, das gemeinsame Quellmodul und der unveränderte Secret-Wert.",
       "Der Startdialog erzeugte per Text und per Bild jeweils ein Flutter-Projekt und startete den Agenten. Die Dart-Speicherung und die Vorschau eines generierten Projekts liefen mit Flutter. Die Modellantworten kamen von einem lokalen Testanbieter. Ohne konfigurierten Anbieter blieb der Auftrag samt Bild erhalten.",
       "Prompt Edit in Quellbaum und laufender Flutter-Web-Vorschau, gespeicherte Agent-Unterhaltungen und KI-Commit-Vorschläge im Browser geprüft. Ein lokaler OpenAI-kompatibler Testanbieter lieferte kontrollierte Antworten.",
       "Theme-Presets, eigene Farben und Typografie im Screen Planner gespeichert und an die Generierung übergeben.",
@@ -60,16 +63,17 @@
     ],
     "rea": {
       "environment": "Ubuntu unter WSL, installiertes Reverse Engineer Anything",
-      "scope": "Gerenderte öffentliche Dokumentation zu Properties, Agent, Screen Planner, Supabase, Git und App-Icons. Der erneute REA-Abgleich erfolgte unter WSL.",
+      "scope": "Gerenderte öffentliche Produktdokumentation. Der aktuelle WSL-Abgleich erfasste Firebase und Supabase.",
       "observedSections": {
         "properties": ["Property Types", "Lists/Arrays", "Enums", "Adding Additional Properties", "Switch Constructors", "Modifiers", "Conditional Values"],
         "agent": ["Screenshot Mode", "Prompt Edit", "Restore Checkpoint", "OpenAI Integration"],
         "planner": ["Page Editor", "Theme Editor"],
-        "supabase": ["Schema Deployment", "Sample Data", "Edge Functions"],
+        "supabase": ["Connection", "Schema Deployment", "Sample Data", "Edge Functions"],
+        "firebase": ["Connection", "Firestore", "Rules"],
         "git": ["Source Control", "Commit Message"],
         "prepublish": ["Launcher Icon", "Adaptive Icons"]
       },
-      "summary": "Öffentlich sichtbare Abschnitte bestätigen Prompt Edit, Restore Checkpoint, Theme Editor, Commit Message sowie Launcher Icon und Adaptive Icons. Frühere Abgleiche erfassen unter anderem Modifiers und Supabase-Schema- und Edge-Function-Abläufe."
+      "summary": "REA zeigte Verbindungs- und Firestore-Regelabschnitte bei Firebase sowie Schema Deployment, Sample Data und Edge Functions bei Supabase. Vorherige Abgleiche erfassten die Workspace-, Git- und Veröffentlichungsvorgänge."
     }
   },
   "excluded": [
@@ -173,10 +177,10 @@
         { "id": "B02", "criterion": "Firebase per OAuth verbinden und bestehende oder neue Cloud-Projekte verwalten", "status": "missing", "sources": ["firebase"], "code": ["src/backends.rs", "web/src/dialogs.rs"], "checks": [], "note": "Manuelles Eintragen öffentlicher Clientwerte; kein Google-OAuth-/Firebase-Projektverwaltungsablauf." },
         { "id": "B03", "criterion": "Firebase-Regeln, Schemas und Indizes erzeugen und über den Workspace deployen", "status": "missing", "sources": ["firebase"], "code": ["src/backends.rs", "src/jobs.rs"], "checks": [], "note": "Keine entsprechende Verwaltungs-/Deployment-Funktion. Client-Initialisierung allein erfüllt diesen Punkt nicht." },
         { "id": "B04", "criterion": "Supabase-Client mit appbezogenen Auth-, Modell- und Service-Bausteinen einrichten", "status": "partial", "sources": ["supabase"], "code": ["src/backends.rs", "templates/freeflow_backends.dart"], "checks": ["src/tests.rs::backends_generate_initialization_and_reject_privileged_keys"], "note": "URL/Key-Validierung, Paket und Initialisierung sind vorhanden; kein vollständiger geführter Generate-Client-Code-Ablauf für die App." },
-        { "id": "B05", "criterion": "Supabase per OAuth verbinden und Projekte in einer Organisation erstellen oder auswählen", "status": "missing", "sources": ["supabase"], "code": ["src/backends.rs", "web/src/dialogs.rs"], "checks": [], "note": "Manuelle Client-Konfiguration statt integrierter Organisations- und Projektverwaltung." },
-        { "id": "B06", "criterion": "Supabase-Tabellen, Migrationen und RLS-Regeln im Workspace anwenden", "status": "missing", "sources": ["supabase"], "code": ["src/backends.rs", "src/jobs.rs"], "checks": [], "note": "Keine Migration-/Schema-Deployment-Oberfläche oder entsprechende Anbieteraufrufe." },
-        { "id": "B07", "criterion": "Schema- und benutzerbezogene Supabase-Beispieldaten direkt erzeugen", "status": "missing", "sources": ["supabase"], "code": ["src/backends.rs"], "checks": [], "note": "Keine entsprechende Sample-Data-Funktion." },
-        { "id": "B08", "criterion": "Supabase Edge Functions samt Secrets aus dem Workspace erstellen und deployen", "status": "missing", "sources": ["supabase"], "code": ["src/backends.rs", "src/jobs.rs"], "checks": [], "note": "Kein integrierter Functions-/Secrets-/Deployment-Ablauf. Allgemeine Dateibearbeitung ersetzt diesen Vorgang nicht." }
+        { "id": "B05", "criterion": "Supabase per OAuth verbinden und Projekte in einer Organisation erstellen oder auswählen", "status": "partial", "sources": ["supabase"], "code": ["src/supabase.rs", "web/src/supabase_admin.rs"], "checks": [], "note": "Freeflow verwendet das bestehende Supabase-CLI-Konto und kann ein Projekt aus der Organisationsliste auswählen. Projektliste und Auswahl wurden mit echter CLI und simulierter Management API geprüft. Ein eigener OAuth-Dialog und das Erstellen eines Cloud-Projekts stehen aus." },
+        { "id": "B06", "criterion": "Supabase-Tabellen, Migrationen und RLS-Regeln im Workspace anwenden", "status": "implemented", "sources": ["supabase"], "code": ["src/supabase.rs", "web/src/supabase_admin.rs"], "checks": [], "note": "Der Workspace legt SQL-Dateien an, zeigt den Plan der Supabase-CLI an und wendet die geprüften Migrationen an. Tabellen, ein Index, RLS-Regeln und die Migrationshistorie wurden in einer isolierten PostgreSQL-Instanz geprüft. Bei zwischenzeitlich geändertem Quellcode fordert Freeflow ein neues Review an." },
+        { "id": "B07", "criterion": "Schema- und benutzerbezogene Supabase-Beispieldaten direkt erzeugen", "status": "implemented", "sources": ["supabase"], "code": ["src/supabase.rs", "src/supabase/sample_data.rs", "web/src/supabase_admin.rs"], "checks": ["src/supabase/sample_data.rs::sample_sql_preserves_quoted_names_and_existing_owner"], "note": "Freeflow erzeugt Beispieldaten für die Spalten der ausgewählten Tabelle. Eine Test-E-Mail wird auf den passenden Fremdschlüssel zu auth.users abgebildet. In PostgreSQL wurden Vorschau, Eingabe ohne Nutzer, typisierte Einträge, RLS-Trennung und Wiederholung ohne doppelte Zeilen geprüft." },
+        { "id": "B08", "criterion": "Supabase Edge Functions samt Secrets aus dem Workspace erstellen und deployen", "status": "partial", "sources": ["supabase"], "code": ["src/supabase/edge.rs", "web/src/supabase_admin.rs"], "checks": [], "note": "Edge Functions mit index.ts anlegen, ihre Dateien vor dem Deploy prüfen und einzeilige Secrets setzen. Die echte CLI hat die TypeScript-Quellen samt gemeinsamem Modul sowie einen Test-Secret-Wert an eine simulierte Management API gesendet. Die Abnahme in einem autorisierten Cloud-Projekt steht aus." }
       ]
     },
     {
@@ -204,7 +208,7 @@
   "nextAcceptanceWork": [
     { "ids": ["V02", "V05"], "action": "Visuelle Editoren für weitere Dart-Typen, Positionsparameter und frei definierte Objektschemata ausbauen. Berechnete und verschachtelte Werte in realen Flutter-Dateien abnehmen." },
     { "ids": ["A02", "A08"], "action": "Vorschau- und Widget-Aufnahmen als Agent-Kontext sowie bearbeitbare Screen-Entwürfe im Planner umsetzen." },
-    { "ids": ["B02", "B03", "B05", "B06", "B08"], "action": "Geführte Backend-Verwaltung und Deployment mit passenden Testprojekten aufbauen; reine Client-Initialisierung nicht als Gesamtintegration werten." },
+    { "ids": ["B01", "B02", "B03", "B04", "B05", "B08"], "action": "Firebase und Supabase um geführte Auth- und Datenbausteine sowie Cloud-Verbindungen ausbauen. Edge Functions in einem autorisierten Supabase-Testprojekt abnehmen." },
     { "ids": ["R07", "S04", "S05"], "action": "iOS-Gerätelauf, signierte IPA und echte Store-Annahmen mit Xcode und autorisierten Testprojekten prüfen." }
   ]
 }

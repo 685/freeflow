@@ -1,10 +1,10 @@
 # Freeflow ↔ Dreamflow: Vergleichsbasis 1.0
 
-**Stand: 2026-11-28 · Bewerteter Funktionsstand: [bf0f60e](https://github.com/685/freeflow/commit/bf0f60e4990c7fd3843bda78fba32ed3dc55867f)**
+**Stand: 2026-11-29 · Bewerteter Funktionsstand: [94527e7](https://github.com/685/freeflow/commit/94527e7107807b64c83c7db7c88062d884d0ffff)**
 
-**Arbeitsquote: 73 %** — 52 von 71 gleich gewichteten Punkten.
+**Arbeitsquote: 77 %** — 55 von 71 gleich gewichteten Punkten.
 
-44 erfüllt · 16 teilweise · 9 fehlend · 2 unverifiziert.
+46 erfüllt · 18 teilweise · 5 fehlend · 2 unverifiziert.
 
 Diese Zahl ist die nachvollziehbare Bewertung der folgenden öffentlichen Vergleichsliste. Sie ist keine Behauptung, dass exakt derselbe Anteil des gesamten Dreamflow-Produkts fertig ist. Eine vollständige Gegenprüfung in einer angemeldeten Dreamflow-Sitzung, identische Modellqualität, identisches Aussehen und verbleibender Zeitaufwand wurden nicht gemessen.
 
@@ -19,7 +19,7 @@ Die Basis umfasst Projektstart, Workspace, Agent, Planung, visuellen Editor, Vor
 | Fehlt | 0 | Für den beschriebenen integrierten Vorgang wurde im geprüften Quellcode keine Umsetzung gefunden. |
 | Unverifiziert | 0 | Code ist vorhanden, aber der entscheidende Geräte- oder Anbieterablauf ist nicht ausreichend belegt. Bis zur Abnahme gibt es keine Punkte. |
 
-Berechnung: `(44 × 1 + 16 × 0,5 + 9 × 0 + 2 × 0) / 71 × 100 = 73,24 %`, gerundet **73 %**.
+Berechnung: `(46 × 1 + 18 × 0,5 + 5 × 0 + 2 × 0) / 71 × 100 = 77,46 %`, gerundet **77 %**.
 
 „Erfüllt“ bezieht sich jeweils auf den beschriebenen Nutzervorgang. Bekannte Einschränkungen bleiben in der Zeile sichtbar. Eine Zeile mit Quellcodebeleg allein ist kein zusätzlicher erfolgreicher Browser-, Geräte- oder Anbieter-Test. Bei den unverifizierten Punkten zählt der vorhandene Code bis zur entscheidenden praktischen Abnahme mit null.
 
@@ -36,10 +36,10 @@ Alle Kriterien zählen gleich viel. Die Quote misst deshalb weder Aufwand noch w
 | Assets und Theme | 6 | 0 | 1 | 0 | 6 / 7 | 85,7 % |
 | Code-Editor und Dart-Werkzeuge | 5 | 1 | 0 | 0 | 5,5 / 6 | 91,7 % |
 | Vorschau und Gerätetests | 5 | 2 | 0 | 0 | 6 / 7 | 85,7 % |
-| Firebase und Supabase | 0 | 2 | 6 | 0 | 1 / 8 | 12,5 % |
+| Firebase und Supabase | 2 | 4 | 2 | 0 | 4 / 8 | 50,0 % |
 | Git und Änderungen | 4 | 0 | 0 | 0 | 4 / 4 | 100,0 % |
 | Export und Veröffentlichung | 4 | 1 | 0 | 2 | 4,5 / 7 | 64,3 % |
-| **Gesamt** | **44** | **16** | **9** | **2** | **52 / 71** | **73 %** |
+| **Gesamt** | **46** | **18** | **5** | **2** | **55 / 71** | **77 %** |
 
 ## Detailvergleich
 
@@ -140,10 +140,10 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 | B02 | Firebase per OAuth verbinden und bestehende oder neue Cloud-Projekte verwalten | **Fehlt** | Manuelles Eintragen öffentlicher Clientwerte; kein Google-OAuth-/Firebase-Projektverwaltungsablauf. | [firebase](https://docs.dreamflow.com/integrations/firebase/)<br>[src/backends.rs](../src/backends.rs), [web/src/dialogs.rs](../web/src/dialogs.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
 | B03 | Firebase-Regeln, Schemas und Indizes erzeugen und über den Workspace deployen | **Fehlt** | Keine entsprechende Verwaltungs-/Deployment-Funktion. Client-Initialisierung allein erfüllt diesen Punkt nicht. | [firebase](https://docs.dreamflow.com/integrations/firebase/)<br>[src/backends.rs](../src/backends.rs), [src/jobs.rs](../src/jobs.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
 | B04 | Supabase-Client mit appbezogenen Auth-, Modell- und Service-Bausteinen einrichten | **Teilweise** | URL/Key-Validierung, Paket und Initialisierung sind vorhanden; kein vollständiger geführter Generate-Client-Code-Ablauf für die App. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/backends.rs](../src/backends.rs), [templates/freeflow_backends.dart](../templates/freeflow_backends.dart)<br>Tests: `src/tests.rs::backends_generate_initialization_and_reject_privileged_keys` |
-| B05 | Supabase per OAuth verbinden und Projekte in einer Organisation erstellen oder auswählen | **Fehlt** | Manuelle Client-Konfiguration statt integrierter Organisations- und Projektverwaltung. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/backends.rs](../src/backends.rs), [web/src/dialogs.rs](../web/src/dialogs.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
-| B06 | Supabase-Tabellen, Migrationen und RLS-Regeln im Workspace anwenden | **Fehlt** | Keine Migration-/Schema-Deployment-Oberfläche oder entsprechende Anbieteraufrufe. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/backends.rs](../src/backends.rs), [src/jobs.rs](../src/jobs.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
-| B07 | Schema- und benutzerbezogene Supabase-Beispieldaten direkt erzeugen | **Fehlt** | Keine entsprechende Sample-Data-Funktion. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/backends.rs](../src/backends.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
-| B08 | Supabase Edge Functions samt Secrets aus dem Workspace erstellen und deployen | **Fehlt** | Kein integrierter Functions-/Secrets-/Deployment-Ablauf. Allgemeine Dateibearbeitung ersetzt diesen Vorgang nicht. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/backends.rs](../src/backends.rs), [src/jobs.rs](../src/jobs.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
+| B05 | Supabase per OAuth verbinden und Projekte in einer Organisation erstellen oder auswählen | **Teilweise** | Freeflow verwendet das bestehende Supabase-CLI-Konto und kann ein Projekt aus der Organisationsliste auswählen. Projektliste und Auswahl wurden mit echter CLI und simulierter Management API geprüft. Ein eigener OAuth-Dialog und das Erstellen eines Cloud-Projekts stehen aus. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/supabase.rs](../src/supabase.rs), [web/src/supabase_admin.rs](../web/src/supabase_admin.rs) |
+| B06 | Supabase-Tabellen, Migrationen und RLS-Regeln im Workspace anwenden | **Erfüllt** | Der Workspace legt SQL-Dateien an, zeigt den Plan der Supabase-CLI an und wendet die geprüften Migrationen an. Tabellen, ein Index, RLS-Regeln und die Migrationshistorie wurden in einer isolierten PostgreSQL-Instanz geprüft. Bei zwischenzeitlich geändertem Quellcode fordert Freeflow ein neues Review an. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/supabase.rs](../src/supabase.rs), [web/src/supabase_admin.rs](../web/src/supabase_admin.rs) |
+| B07 | Schema- und benutzerbezogene Supabase-Beispieldaten direkt erzeugen | **Erfüllt** | Freeflow erzeugt Beispieldaten für die Spalten der ausgewählten Tabelle. Eine Test-E-Mail wird auf den passenden Fremdschlüssel zu auth.users abgebildet. In PostgreSQL wurden Vorschau, Eingabe ohne Nutzer, typisierte Einträge, RLS-Trennung und Wiederholung ohne doppelte Zeilen geprüft. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/supabase.rs](../src/supabase.rs), [src/supabase/sample_data.rs](../src/supabase/sample_data.rs), [web/src/supabase_admin.rs](../web/src/supabase_admin.rs)<br>Tests: `src/supabase/sample_data.rs::sample_sql_preserves_quoted_names_and_existing_owner` |
+| B08 | Supabase Edge Functions samt Secrets aus dem Workspace erstellen und deployen | **Teilweise** | Edge Functions mit index.ts anlegen, ihre Dateien vor dem Deploy prüfen und einzeilige Secrets setzen. Die echte CLI hat die TypeScript-Quellen samt gemeinsamem Modul sowie einen Test-Secret-Wert an eine simulierte Management API gesendet. Die Abnahme in einem autorisierten Cloud-Projekt steht aus. | [supabase](https://docs.dreamflow.com/integrations/supabase/)<br>[src/supabase/edge.rs](../src/supabase/edge.rs), [web/src/supabase_admin.rs](../web/src/supabase_admin.rs) |
 
 ### Git und Änderungen
 
@@ -168,8 +168,11 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 
 ## Was bereits geprüft wurde — und was nicht
 
-- Quellcodeprüfung am 2026-11-28. Projektstart, Agent, Screen Planner, Git und native Android-Exporte in der Vergleichsliste aktualisiert.
-- Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 69 erfolgreiche Rust-Tests und den WASM-Build. [GitHub-Prüfungen](https://github.com/685/freeflow/actions/workflows/check.yml)
+- Quellcodeprüfung am 2026-11-29. Supabase-Projektauswahl, Migrationen, Beispieldaten, Edge Functions und Secrets geprüft.
+- Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 70 erfolgreiche Rust-Tests und den WASM-Build. [GitHub-Prüfungen](https://github.com/685/freeflow/actions/workflows/check.yml)
+- Browser und Supabase CLI 3.4.0 führten SQL-Migrationen gegen eine isolierte PostgreSQL-Testdatenbank (PGlite) aus. Tabellen, Index, RLS, die Historie, die Vorschau und der Schutz vor veralteten Migrationen wurden geprüft.
+- Der Beispieldaten-Workflow erzeugte typisierte Zeilen anhand der echten PostgreSQL-Spalten. Eine Auth-Testtabelle lieferte die Nutzer-ID. Eine zweite Auth-Identität konnte die ersten Testzeilen aufgrund der RLS-Regel nicht sehen. Die Wiederholung einer Anfrage erzeugte keine Duplikate.
+- Projektauswahl, Edge-Function-Upload und Secrets liefen über die echte Supabase-CLI gegen eine lokale Simulation der Management API. Geprüft wurden die Kontozuordnung im Test, das Zielprojekt, das gemeinsame Quellmodul und der unveränderte Secret-Wert.
 - Der Startdialog erzeugte per Text und per Bild jeweils ein Flutter-Projekt und startete den Agenten. Die Dart-Speicherung und die Vorschau eines generierten Projekts liefen mit Flutter. Die Modellantworten kamen von einem lokalen Testanbieter. Ohne konfigurierten Anbieter blieb der Auftrag samt Bild erhalten.
 - Prompt Edit in Quellbaum und laufender Flutter-Web-Vorschau, gespeicherte Agent-Unterhaltungen und KI-Commit-Vorschläge im Browser geprüft. Ein lokaler OpenAI-kompatibler Testanbieter lieferte kontrollierte Antworten.
 - Theme-Presets, eigene Farben und Typografie im Screen Planner gespeichert und an die Generierung übergeben.
@@ -183,7 +186,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 - Widget-Bibliothek: 674 Framework-Konstruktoren, Projekt- und Paket-Widgets, benannte Konstruktoren, Dart-Prüfung, Imports, genaue Undo/Redo-Wiederherstellung, veraltete Revisionen, MCP-Einfügen und lesender Agent-Zugriff geprüft.
 - Hot reload: laufende Route, Zähler und Texteingabe bleiben erhalten; Hot restart setzt Zustand zurück; Fehler und Wiederherstellung wurden in einer realen Flutter-Web-App geprüft.
 - Vorhandene Assets-, Theme-, Clipboard-, Komponenten-, Telefonvorschau- und Agent-Kontext-Prüfungen ergänzen die Quellcode- und Rust-Testbelege.
-- REA lief unter Ubuntu/WSL auf gerenderten öffentlichen Seiten. Öffentlich sichtbare Abschnitte bestätigen Prompt Edit, Restore Checkpoint, Theme Editor, Commit Message sowie Launcher Icon und Adaptive Icons. Frühere Abgleiche erfassen unter anderem Modifiers und Supabase-Schema- und Edge-Function-Abläufe.
+- REA lief unter Ubuntu/WSL auf gerenderten öffentlichen Seiten. REA zeigte Verbindungs- und Firestore-Regelabschnitte bei Firebase sowie Schema Deployment, Sample Data und Edge Functions bei Supabase. Vorherige Abgleiche erfassten die Workspace-, Git- und Veröffentlichungsvorgänge.
 - Offen sind die iOS-Geräteabnahme, der signierte iOS-Export und die Annahme von Play- und App-Store-Builds. Die macOS-Prüfung auf GitHub deckt den Rust- und WASM-Build ab.
 - Die bestehenden Hosting- und Store-Tests verwenden simulierte Anbieter. Für diese Abnahme wurden keine Veröffentlichungen oder Cloud-Projekte erstellt.
 
@@ -198,7 +201,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 
 - **V02, V05** — Visuelle Editoren für weitere Dart-Typen, Positionsparameter und frei definierte Objektschemata ausbauen. Berechnete und verschachtelte Werte in realen Flutter-Dateien abnehmen.
 - **A02, A08** — Vorschau- und Widget-Aufnahmen als Agent-Kontext sowie bearbeitbare Screen-Entwürfe im Planner umsetzen.
-- **B02, B03, B05, B06, B08** — Geführte Backend-Verwaltung und Deployment mit passenden Testprojekten aufbauen; reine Client-Initialisierung nicht als Gesamtintegration werten.
+- **B01, B02, B03, B04, B05, B08** — Firebase und Supabase um geführte Auth- und Datenbausteine sowie Cloud-Verbindungen ausbauen. Edge Functions in einem autorisierten Supabase-Testprojekt abnehmen.
 - **R07, S04, S05** — iOS-Gerätelauf, signierte IPA und echte Store-Annahmen mit Xcode und autorisierten Testprojekten prüfen.
 
 ## Fortschritt ohne wechselnden Maßstab
