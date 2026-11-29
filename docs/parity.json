@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "baselineVersion": "1.0",
   "date": "2026-11-29",
-  "evaluatedCodeCommit": "94527e7107807b64c83c7db7c88062d884d0ffff",
+  "evaluatedCodeCommit": "8fdf4176384065b2d7be26ab2c80019dddeee659",
   "target": "Öffentlich dokumentierte Dreamflow-Funktionen",
   "method": {
     "unit": "Ein Abnahmepunkt pro aufgeführtem Nutzervorgang; alle Punkte gleich gewichtet.",
@@ -40,10 +40,14 @@
     "prepublish": "https://docs.dreamflow.com/publish/pre-checks-before-publishing/"
   },
   "verification": {
-    "review": "Quellcodeprüfung am 2026-11-29. Supabase-Projektauswahl, Migrationen, Beispieldaten, Edge Functions und Secrets geprüft.",
+    "review": "Quellcodeprüfung am 2026-11-29. Firebase-App-Integration, Cloud-App-Auswahl, Firestore-Deployment und Dart-Referenzen geprüft.",
     "ci": "https://github.com/685/freeflow/actions/workflows/check.yml",
     "ciScope": "Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 70 erfolgreiche Rust-Tests und den WASM-Build.",
     "existingRuntimeEvidence": [
+      "Ein Testanbieter lieferte Agent-Antworten zu einer Firebase-Integration. Die erzeugte Flutter-Web-App registrierte einen Nutzer im Auth-Emulator, speicherte und lud seine Notiz in Firestore und unterstützte Ab- und erneute Anmeldung. Firestore-Sicherheitsregeln verweigerten Lesezugriffe durch andere und anonyme Nutzer sowie eine Änderung des Eigentümers.",
+      "Die Firebase CLI 15.37.0 listete Testprojekte und Web-Apps und übernahm die ausgewählte Konfiguration. Regelkompilierung, Regel-Release und Indexerstellung wurden gegen eine simulierte Cloud-API geprüft. Der Browser zeigte das Ziel und die gespeicherten Dateien. Änderungen nach der Vorschau wurden abgefangen.",
+      "Die Dart-Referenzsuche sprang zu Verwendungen in einem ungespeicherten Entwurf und in einer zweiten Datei. Ein zwischenzeitlich geänderter Stand wurde erkannt. Typinfo und Definitionssprung wurden mit derselben realen Dart-Analyse geprüft.",
+      "Der neue Supabase-Dialog übergab Auth-, Daten- und SQL-Anforderungen an den Agent. SQL-Migrationen, Beispieldaten und Edge-Abläufe bestanden die bisherigen Browser-Regressionsprüfungen.",
       "Browser und Supabase CLI 3.4.0 führten SQL-Migrationen gegen eine isolierte PostgreSQL-Testdatenbank (PGlite) aus. Tabellen, Index, RLS, die Historie, die Vorschau und der Schutz vor veralteten Migrationen wurden geprüft.",
       "Der Beispieldaten-Workflow erzeugte typisierte Zeilen anhand der echten PostgreSQL-Spalten. Eine Auth-Testtabelle lieferte die Nutzer-ID. Eine zweite Auth-Identität konnte die ersten Testzeilen aufgrund der RLS-Regel nicht sehen. Die Wiederholung einer Anfrage erzeugte keine Duplikate.",
       "Projektauswahl, Edge-Function-Upload und Secrets liefen über die echte Supabase-CLI gegen eine lokale Simulation der Management API. Geprüft wurden die Kontozuordnung im Test, das Zielprojekt, das gemeinsame Quellmodul und der unveränderte Secret-Wert.",
@@ -63,17 +67,17 @@
     ],
     "rea": {
       "environment": "Ubuntu unter WSL, installiertes Reverse Engineer Anything",
-      "scope": "Gerenderte öffentliche Produktdokumentation. Der aktuelle WSL-Abgleich erfasste Firebase und Supabase.",
+      "scope": "Gerenderte öffentliche Produktdokumentation. Der aktuelle WSL-Abgleich erfasste Firebase-Einrichtung, Codegenerierung, Deployment und Auth.",
       "observedSections": {
         "properties": ["Property Types", "Lists/Arrays", "Enums", "Adding Additional Properties", "Switch Constructors", "Modifiers", "Conditional Values"],
         "agent": ["Screenshot Mode", "Prompt Edit", "Restore Checkpoint", "OpenAI Integration"],
         "planner": ["Page Editor", "Theme Editor"],
         "supabase": ["Connection", "Schema Deployment", "Sample Data", "Edge Functions"],
-        "firebase": ["Connection", "Firestore", "Rules"],
+        "firebase": ["Project Setup", "Generate Client Code", "Deploy to Firebase", "Configure Authentication"],
         "git": ["Source Control", "Commit Message"],
         "prepublish": ["Launcher Icon", "Adaptive Icons"]
       },
-      "summary": "REA zeigte Verbindungs- und Firestore-Regelabschnitte bei Firebase sowie Schema Deployment, Sample Data und Edge Functions bei Supabase. Vorherige Abgleiche erfassten die Workspace-, Git- und Veröffentlichungsvorgänge."
+      "summary": "REA zeigte Project Setup, Generate Client Code, Deploy to Firebase und Configure Authentication. Vorherige Abgleiche erfassten unter anderem die Supabase- und Workspace-Abläufe."
     }
   },
   "excluded": [
@@ -153,7 +157,7 @@
         { "id": "C01", "criterion": "Dateien mit Tabs, Dart-Hervorhebung und Speicherhistorie bearbeiten", "status": "implemented", "sources": ["content"], "code": ["web/src/editor.rs", "web/src/view.rs", "src/projects.rs"], "checks": ["src/tests.rs::project_revisions_history_and_source_archives"], "note": "Rust-WASM-Editor statt Monaco; die genannten Grundfunktionen sind vorhanden. Monaco als interne Bibliothek ist kein Paritätsziel." },
         { "id": "C02", "criterion": "Dart-/Flutter-Vervollständigung beim Schreiben verwenden", "status": "implemented", "sources": ["content", "welcome"], "code": ["src/language.rs", "web/src/editor_assist.rs"], "checks": ["src/language.rs::dart_positions_follow_utf16_with_crlf_and_emoji"], "note": "Vervollständigung aus dem installierten Dart Language Server; eigener Editor mit explizitem Suggest-Einstieg." },
         { "id": "C03", "criterion": "Fehler und Warnungen auch für ungespeicherten Dart-Code anzeigen", "status": "implemented", "sources": ["content", "workspace"], "code": ["src/language.rs", "web/src/editor_assist.rs"], "checks": ["src/language.rs::diagnostic_limits_cannot_hide_an_error_after_many_warnings"], "note": "Overlays und Problems-Anzeige sind vorhanden; Fehler werden vor dem Antwortlimit priorisiert." },
-        { "id": "C04", "criterion": "Beliebige Symbole per Typinfo, Definition und Referenzsuche navigieren", "status": "partial", "sources": ["content"], "code": ["src/language.rs", "web/src/editor_assist.rs", "web/src/component_panel.rs"], "checks": [], "note": "Typinfo und Projektdefinitionen sind vorhanden; Referenzoberfläche konzentriert sich auf Komponenten, Navigation außerhalb des Projekts ist begrenzt." },
+        { "id": "C04", "criterion": "Beliebige Symbole per Typinfo, Definition und Referenzsuche navigieren", "status": "implemented", "sources": ["content"], "code": ["src/language.rs", "web/src/editor_assist.rs", "web/src/editor_assist/references.rs"], "checks": [], "note": "Typinfo, Definitionssprung und Referenzsuche für Dart-Symbole im Projekt. Der installierte Dart-Analyzer findet Verwendungen aus dem geöffneten Entwurf und den gespeicherten Projektdateien. Sprünge, UTF-16-Positionen und zwischenzeitliche Dateiänderungen wurden im Browser geprüft." },
         { "id": "C05", "criterion": "Dart-Code im Editor formatieren", "status": "implemented", "sources": ["content"], "code": ["src/flutter.rs", "web/src/lib.rs"], "checks": [], "note": "Format-Aktion über das installierte Dart-Werkzeug ist vorhanden." },
         { "id": "C06", "criterion": "Dart-Quick-Fixes und Code-Actions direkt auf Probleme anwenden", "status": "implemented", "sources": ["welcome"], "code": ["src/language.rs", "web/src/editor_assist.rs", "web/src/editor_assist/actions.rs"], "checks": ["src/language.rs::code_actions_keep_only_text_edits_for_the_open_document"], "note": "Dart-Code-Actions und direkte Fix-Aktion in Problems für die aktive Datei. Einen unbenutzten Import mit dem echten Dart-Analyzer im ungespeicherten Entwurf entfernt und danach über den Editor gespeichert." }
       ]
@@ -173,10 +177,10 @@
     {
       "id": "backends", "name": "Firebase und Supabase",
       "criteria": [
-        { "id": "B01", "criterion": "Firebase-Client samt Auth-/Firestore-Anbindung für die App einrichten", "status": "partial", "sources": ["firebase"], "code": ["src/backends.rs", "templates/freeflow_backends.dart", "templates/firebase-options.dart"], "checks": ["src/tests.rs::backends_generate_initialization_and_reject_privileged_keys"], "note": "Konfigurationswerte, Initialisierung und Pakete sind vorhanden; vollständige appbezogene Auth-, Datenmodell-, Service- und Screen-Generierung ist nicht integriert belegt." },
-        { "id": "B02", "criterion": "Firebase per OAuth verbinden und bestehende oder neue Cloud-Projekte verwalten", "status": "missing", "sources": ["firebase"], "code": ["src/backends.rs", "web/src/dialogs.rs"], "checks": [], "note": "Manuelles Eintragen öffentlicher Clientwerte; kein Google-OAuth-/Firebase-Projektverwaltungsablauf." },
-        { "id": "B03", "criterion": "Firebase-Regeln, Schemas und Indizes erzeugen und über den Workspace deployen", "status": "missing", "sources": ["firebase"], "code": ["src/backends.rs", "src/jobs.rs"], "checks": [], "note": "Keine entsprechende Verwaltungs-/Deployment-Funktion. Client-Initialisierung allein erfüllt diesen Punkt nicht." },
-        { "id": "B04", "criterion": "Supabase-Client mit appbezogenen Auth-, Modell- und Service-Bausteinen einrichten", "status": "partial", "sources": ["supabase"], "code": ["src/backends.rs", "templates/freeflow_backends.dart"], "checks": ["src/tests.rs::backends_generate_initialization_and_reject_privileged_keys"], "note": "URL/Key-Validierung, Paket und Initialisierung sind vorhanden; kein vollständiger geführter Generate-Client-Code-Ablauf für die App." },
+        { "id": "B01", "criterion": "Firebase-Client samt Auth-/Firestore-Anbindung für die App einrichten", "status": "implemented", "sources": ["firebase"], "code": ["src/backends.rs", "web/src/backend_client.rs", "web/src/firebase_admin.rs"], "checks": ["src/tests.rs::backends_generate_initialization_and_reject_privileged_keys"], "note": "Der Dialog bereitet eine App-spezifische Agent-Integration für Auth und Firestore vor. Der Agent schrieb Flutter-Dateien für Anmeldung, Modell, Dienst und Bildschirm. Registrierung, Anmeldung, Abmeldung und das Speichern und Laden eigener Notizen liefen in Flutter an echten Firebase-Emulatoren. Modellantworten wurden simuliert." },
+        { "id": "B02", "criterion": "Firebase per OAuth verbinden und bestehende oder neue Cloud-Projekte verwalten", "status": "partial", "sources": ["firebase"], "code": ["src/firebase.rs", "src/backends.rs", "web/src/firebase_admin.rs"], "checks": [], "note": "Freeflow lädt bestehende Projekte und Web-Apps über das vorhandene Firebase-CLI-Konto. Die ausgewählte Web-Konfiguration wird im Flutter-Projekt eingerichtet. Die echte CLI lief gegen eine simulierte Management API. Eingebautes Google-OAuth und die Cloud-Projekterstellung stehen aus." },
+        { "id": "B03", "criterion": "Firebase-Regeln, Schemas und Indizes erzeugen und über den Workspace deployen", "status": "partial", "sources": ["firebase"], "code": ["src/firebase/firestore.rs", "src/firebase.rs", "web/src/firebase_admin.rs"], "checks": [], "note": "Der Workspace erzeugt ein Dart-Schema, Regeln und Indexdefinitionen, prüft die gespeicherten Dateien und deployt über die Firebase-CLI auf eine vorhandene ausgewählte Datenbank. Die Regeln wurden am echten Firestore-Emulator geprüft. Für den Regel- und Index-Upload antwortete eine simulierte Cloud-API." },
+        { "id": "B04", "criterion": "Supabase-Client mit appbezogenen Auth-, Modell- und Service-Bausteinen einrichten", "status": "partial", "sources": ["supabase"], "code": ["src/backends.rs", "web/src/backend_client.rs", "templates/freeflow_backends.dart"], "checks": ["src/tests.rs::backends_generate_initialization_and_reject_privileged_keys"], "note": "Client-Konfiguration und Initialisierung sind vorhanden. Der neue Browser-Dialog übergibt einen App-spezifischen Auftrag für Auth, Dart-Modelle, Dienste und RLS-Migrationen an den Agent. Die Abnahme des erzeugten Flutter-Clients mit Supabase-Daten steht aus." },
         { "id": "B05", "criterion": "Supabase per OAuth verbinden und Projekte in einer Organisation erstellen oder auswählen", "status": "partial", "sources": ["supabase"], "code": ["src/supabase.rs", "web/src/supabase_admin.rs"], "checks": [], "note": "Freeflow verwendet das bestehende Supabase-CLI-Konto und kann ein Projekt aus der Organisationsliste auswählen. Projektliste und Auswahl wurden mit echter CLI und simulierter Management API geprüft. Ein eigener OAuth-Dialog und das Erstellen eines Cloud-Projekts stehen aus." },
         { "id": "B06", "criterion": "Supabase-Tabellen, Migrationen und RLS-Regeln im Workspace anwenden", "status": "implemented", "sources": ["supabase"], "code": ["src/supabase.rs", "web/src/supabase_admin.rs"], "checks": [], "note": "Der Workspace legt SQL-Dateien an, zeigt den Plan der Supabase-CLI an und wendet die geprüften Migrationen an. Tabellen, ein Index, RLS-Regeln und die Migrationshistorie wurden in einer isolierten PostgreSQL-Instanz geprüft. Bei zwischenzeitlich geändertem Quellcode fordert Freeflow ein neues Review an." },
         { "id": "B07", "criterion": "Schema- und benutzerbezogene Supabase-Beispieldaten direkt erzeugen", "status": "implemented", "sources": ["supabase"], "code": ["src/supabase.rs", "src/supabase/sample_data.rs", "web/src/supabase_admin.rs"], "checks": ["src/supabase/sample_data.rs::sample_sql_preserves_quoted_names_and_existing_owner"], "note": "Freeflow erzeugt Beispieldaten für die Spalten der ausgewählten Tabelle. Eine Test-E-Mail wird auf den passenden Fremdschlüssel zu auth.users abgebildet. In PostgreSQL wurden Vorschau, Eingabe ohne Nutzer, typisierte Einträge, RLS-Trennung und Wiederholung ohne doppelte Zeilen geprüft." },
@@ -208,7 +212,7 @@
   "nextAcceptanceWork": [
     { "ids": ["V02", "V05"], "action": "Visuelle Editoren für weitere Dart-Typen, Positionsparameter und frei definierte Objektschemata ausbauen. Berechnete und verschachtelte Werte in realen Flutter-Dateien abnehmen." },
     { "ids": ["A02", "A08"], "action": "Vorschau- und Widget-Aufnahmen als Agent-Kontext sowie bearbeitbare Screen-Entwürfe im Planner umsetzen." },
-    { "ids": ["B01", "B02", "B03", "B04", "B05", "B08"], "action": "Firebase und Supabase um geführte Auth- und Datenbausteine sowie Cloud-Verbindungen ausbauen. Edge Functions in einem autorisierten Supabase-Testprojekt abnehmen." },
+    { "ids": ["B02", "B03", "B04", "B05", "B08"], "action": "Eigene OAuth-Verbindungen und Cloud-Projekterstellung ergänzen. Firebase-Deployments, integrierten Supabase-Client und Edge Functions in autorisierten Cloud-Testprojekten abnehmen." },
     { "ids": ["R07", "S04", "S05"], "action": "iOS-Gerätelauf, signierte IPA und echte Store-Annahmen mit Xcode und autorisierten Testprojekten prüfen." }
   ]
 }
