@@ -137,6 +137,25 @@ impl ProcessCommand {
     }
 
     pub async fn capture(&self, cwd: &Path, limit: u64) -> Result<Output> {
+        self.capture_until(
+            cwd,
+            limit,
+            Duration::from_secs(15),
+            &CancellationToken::new(),
+        )
+        .await
+    }
+
+    pub async fn capture_until(
+        &self,
+        cwd: &Path,
+        limit: u64,
+        deadline: Duration,
+        cancel: &CancellationToken,
+    ) -> Result<Output> {
+        if cancel.is_cancelled() {
+            return Err(Problem::new(409, "Command stopped."));
+        }
         let mut child = self
             .command()?
             .current_dir(cwd)
@@ -147,15 +166,19 @@ impl ProcessCommand {
             .spawn()?;
         let out = capture_stream(child.stdout.take().unwrap(), limit + 1);
         let err = capture_stream(child.stderr.take().unwrap(), 64 * 1024);
-        let (status, stdout, stderr) = tokio::time::timeout(Duration::from_secs(15), async {
-            tokio::try_join!(child.wait(), out, err)
-        })
-        .await
-        .map_err(|_| Problem::new(504, "The command took too long."))??;
+        let completed = tokio::select! {
+            _ = cancel.cancelled() => Err(Problem::new(409, "Command stopped.")),
+            result = tokio::time::timeout(deadline, async { tokio::try_join!(child.wait(), out, err) }) =>
+                result.map_err(|_| Problem::new(504, "The command took too long.")).and_then(|result| result.map_err(Problem::from)),
+        };
+        if completed.is_err() {
+            stop_child(&mut child).await;
+        }
+        let (status, stdout, stderr) = completed?;
         if stdout.len() as u64 > limit {
             return Err(Problem::new(
                 413,
-                "This Git result is too large to display.",
+                "The command result is too large to display.",
             ));
         }
         Ok(Output {
@@ -223,43 +246,46 @@ impl Process {
     }
 
     pub async fn stop(&mut self) {
-        let Some(pid) = self.child.id() else {
-            return;
-        };
-        if self.child.try_wait().ok().flatten().is_some() {
-            return;
-        }
-        #[cfg(windows)]
-        {
-            let mut command = Command::new("taskkill.exe");
-            command
-                .args(["/pid", &pid.to_string(), "/t", "/f"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .stdin(Stdio::null())
-                .creation_flags(0x0800_0000);
-            let _ =
-                tokio::time::timeout(Duration::from_secs(3), command.kill_on_drop(true).status())
-                    .await;
-        }
-        #[cfg(unix)]
-        {
-            // The child was started in its own process group.
-            unsafe {
-                libc::kill(-(pid as i32), libc::SIGTERM);
-            }
-            if tokio::time::timeout(Duration::from_secs(2), self.child.wait())
-                .await
-                .is_ok()
-            {
-                return;
-            }
-            unsafe {
-                libc::kill(-(pid as i32), libc::SIGKILL);
-            }
-        }
-        let _ = self.child.kill().await;
+        stop_child(&mut self.child).await;
     }
+}
+
+async fn stop_child(child: &mut Child) {
+    let Some(pid) = child.id() else {
+        return;
+    };
+    if child.try_wait().ok().flatten().is_some() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("taskkill.exe");
+        command
+            .args(["/pid", &pid.to_string(), "/t", "/f"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .stdin(Stdio::null())
+            .creation_flags(0x0800_0000);
+        let _ =
+            tokio::time::timeout(Duration::from_secs(3), command.kill_on_drop(true).status()).await;
+    }
+    #[cfg(unix)]
+    {
+        // The child was started in its own process group.
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGTERM);
+        }
+        if tokio::time::timeout(Duration::from_secs(2), child.wait())
+            .await
+            .is_ok()
+        {
+            return;
+        }
+        unsafe {
+            libc::kill(-(pid as i32), libc::SIGKILL);
+        }
+    }
+    let _ = child.kill().await;
 }
 
 pub async fn run(

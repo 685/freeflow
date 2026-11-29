@@ -13,6 +13,7 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 fn cli() -> Option<PathBuf> {
@@ -64,17 +65,25 @@ impl Cli {
     }
 
     async fn get(&self, job: &Job, args: &[&str]) -> Result<Value> {
+        self.request(job, args, Duration::from_secs(15)).await
+    }
+
+    async fn request(&self, job: &Job, args: &[&str], deadline: Duration) -> Result<Value> {
         let command = self.command(args.iter().copied().chain(["--json"]));
-        let output = tokio::select! {
-            _ = job.cancel.cancelled() => return Err(Problem::new(409, "Firebase command stopped.")),
-            output = command.capture(self.path(), 1024 * 1024) => output?,
-        };
+        let output = command
+            .capture_until(self.path(), 1024 * 1024, deadline, &job.cancel)
+            .await?;
+        let shutdown_abort = cfg!(windows) && output.status.code() == Some(0xc0000409_u32 as i32);
         let result = serde_json::from_slice::<Value>(&output.stdout).ok();
-        if output.status.success()
+        if (output.status.success() || shutdown_abort)
             && let Some(result) = &result
             && result["status"] == "success"
+            && let Some(payload) = result.get("result")
         {
-            return Ok(result["result"].clone());
+            if shutdown_abort {
+                job.log("Firebase confirmed completion before the Windows CLI process closed.");
+            }
+            return Ok(payload.clone());
         }
         let details = result
             .as_ref()
@@ -85,7 +94,13 @@ impl Cli {
             })
             .filter(|detail| !detail.is_empty())
             .map_or_else(
-                || "Check your Firebase CLI sign-in and project access.".to_string(),
+                || {
+                    if args.first() == Some(&"deploy") {
+                        "Firebase CLI did not confirm the deployment. Check the target project before retrying.".to_string()
+                    } else {
+                        "Check your Firebase CLI sign-in and project access.".to_string()
+                    }
+                },
                 |detail| detail.chars().take(700).collect(),
             );
         Err(Problem::new(422, details))
@@ -148,7 +163,7 @@ pub fn operation(jobs: &Arc<Jobs>, project: Project, input: Value) -> Result<Val
                 deployment.stage(cli.path())?;
                 cli.get(&job, &["firestore:databases:get", &deployment.database, "--project", &deployment.project_id]).await?;
                 job.log(format!("Deploying Firestore rules and indexes to {} · {}.", deployment.project_id,deployment.database));
-                job.exec(&cli.command(["deploy", "--only", "firestore", "--project", &deployment.project_id]), cli.path()).await?;
+                cli.request(&job, &["deploy", "--only", "firestore", "--project", &deployment.project_id], Duration::from_secs(300)).await?;
                 Ok(json!({"projectId":deployment.project_id,"database":deployment.database}))
             }
             _ => {
