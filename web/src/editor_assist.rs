@@ -9,6 +9,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{HtmlTextAreaElement, KeyboardEvent};
 
 pub(crate) mod actions;
+pub(crate) mod references;
 
 #[derive(Clone)]
 struct Document {
@@ -160,6 +161,10 @@ async fn assist(action: &str) -> Result {
                 });
                 render_suggestions();
             }
+        }
+        "references" => {
+            hide_popup();
+            references::show(document, result);
         }
         "definition" => {
             if let Some(found) = items(&result["locations"]).first() {
@@ -397,7 +402,11 @@ pub fn key(key: &KeyboardEvent) -> bool {
         && state::read(|state| state.mode.shows_code() && state.file.ends_with(".dart"))
     {
         key.prevent_default();
-        dom::spawn(assist("definition"));
+        dom::spawn(assist(if key.shift_key() {
+            "references"
+        } else {
+            "definition"
+        }));
     } else if pending && matches!(symbol.as_str(), "ArrowDown" | "ArrowUp") {
         key.prevent_default();
         EDITOR.with_borrow_mut(|editor| {
@@ -427,6 +436,7 @@ pub fn initialize() {
     for (button, action) in [
         ("dart-complete", "complete"),
         ("dart-definition", "definition"),
+        ("dart-references", "references"),
         ("dart-type", "hover"),
     ] {
         dom::click(button, move || {

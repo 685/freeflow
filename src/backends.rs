@@ -32,6 +32,8 @@ const FIREBASE: &[(&str, &str)] = &[
     ("iosApiKey", "FIREBASE_IOS_API_KEY"),
     ("iosBundleId", "FIREBASE_IOS_BUNDLE_ID"),
     ("iosClientId", "FIREBASE_IOS_CLIENT_ID"),
+    ("authEmulatorPort", "FIREBASE_AUTH_EMULATOR_PORT"),
+    ("firestoreEmulatorPort", "FIREBASE_FIRESTORE_EMULATOR_PORT"),
 ];
 const SUPABASE: &[(&str, &str)] = &[("url", "SUPABASE_URL"), ("key", "SUPABASE_PUBLISHABLE_KEY")];
 static PROJECT_ID: LazyLock<Regex> =
@@ -45,6 +47,10 @@ static JWT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$").unwrap());
 
 type Defines = BTreeMap<String, String>;
+
+pub(crate) fn firebase_project_id(id: &str) -> bool {
+    PROJECT_ID.is_match(id)
+}
 
 fn fields(provider: &str) -> Result<&'static [(&'static str, &'static str)]> {
     match provider {
@@ -116,8 +122,43 @@ pub fn validate(provider: &str, input: &Value) -> Result<Option<Defines>> {
         ])));
     }
 
+    if input["mode"] == "emulators" {
+        let id = clean(&input["projectId"], "Firebase demo project ID", true)?;
+        if !id.starts_with("demo-") || !firebase_project_id(&id) {
+            return Err(Problem::new(
+                400,
+                "Choose the demo- project ID used by your Firebase emulators.",
+            ));
+        }
+        let port = |name| -> Result<u16> {
+            clean(&input[name], "Firebase emulator port", true)?
+                .parse::<u16>()
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or_else(|| Problem::new(400, "Enter an emulator port between 1 and 65535."))
+        };
+        let auth = port("authEmulatorPort")?;
+        let firestore = port("firestoreEmulatorPort")?;
+        if auth == firestore {
+            return Err(Problem::new(
+                400,
+                "Authentication and Firestore need separate emulator ports.",
+            ));
+        }
+        return Ok(Some(BTreeMap::from([
+            ("apiKey".into(), "freeflow-demo-emulator-key".into()),
+            ("appId".into(), "1:0:web:freeflow".into()),
+            ("messagingSenderId".into(), "0".into()),
+            ("projectId".into(), id),
+            ("authEmulatorPort".into(), auth.to_string()),
+            ("firestoreEmulatorPort".into(), firestore.to_string()),
+        ])));
+    }
     let mut output = Defines::new();
     for &(name, _) in names {
+        if matches!(name, "authEmulatorPort" | "firestoreEmulatorPort") {
+            continue;
+        }
         output.insert(
             name.into(),
             clean(
@@ -134,7 +175,7 @@ pub fn validate(provider: &str, input: &Value) -> Result<Option<Defines>> {
                 .nth(2)
                 .is_some_and(|part| part.eq_ignore_ascii_case(platform))
     };
-    if !PROJECT_ID.is_match(&output["projectId"])
+    if !firebase_project_id(&output["projectId"])
         || !output["messagingSenderId"]
             .bytes()
             .all(|b| b.is_ascii_digit())
@@ -169,13 +210,16 @@ fn marker() -> &'static str {
     STUB.lines().next().unwrap()
 }
 
-pub fn generate(firebase: bool, supabase: bool) -> String {
+pub fn generate(firebase: bool, supabase: bool, emulators: bool) -> String {
     if !firebase && !supabase {
         return STUB.into();
     }
     let mut output = format!("{}\n", marker());
     if firebase {
         output.push_str("import 'package:firebase_core/firebase_core.dart';\nimport 'package:flutter/foundation.dart';\n");
+        if emulators {
+            output.push_str("import 'package:cloud_firestore/cloud_firestore.dart';\nimport 'package:firebase_auth/firebase_auth.dart';\n");
+        }
     }
     if supabase {
         output.push_str("import 'package:supabase_flutter/supabase_flutter.dart';\n");
@@ -183,6 +227,16 @@ pub fn generate(firebase: bool, supabase: bool) -> String {
     output.push_str("\nclass FreeflowBackends {\n  static Future<void> initialize() async {\n");
     if firebase {
         output.push_str("    await Firebase.initializeApp(options: _firebaseOptions());\n");
+        if emulators {
+            output.push_str(
+                r#"    const authPort = int.fromEnvironment('FIREBASE_AUTH_EMULATOR_PORT');
+    const firestorePort = int.fromEnvironment('FIREBASE_FIRESTORE_EMULATOR_PORT');
+    await FirebaseAuth.instance.useAuthEmulator('127.0.0.1', authPort);
+    FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
+    FirebaseFirestore.instance.useFirestoreEmulator('127.0.0.1', firestorePort);
+"#,
+            );
+        }
     }
     if supabase {
         output.push_str("    const supabaseUrl = String.fromEnvironment('SUPABASE_URL');\n    const supabaseKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');\n    if (supabaseUrl.isEmpty || supabaseKey.isEmpty) throw StateError('Add Supabase settings in Freeflow.');\n    await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);\n");
@@ -299,12 +353,13 @@ impl Change {
     ) -> Result<Value> {
         let path = config_path(&projects.home, project);
         let firebase = self.defines.contains_key("FIREBASE_APP_ID");
+        let emulators = self.defines.contains_key("FIREBASE_AUTH_EMULATOR_PORT");
         let supabase = self.defines.contains_key("SUPABASE_URL");
         files::write_json(&path, &self.defines)?;
         if let Err(error) = projects.save(
             project,
             FILE,
-            generate(firebase, supabase),
+            generate(firebase, supabase, emulators),
             self.before
                 .as_ref()
                 .and_then(|source| source.revision.as_deref()),

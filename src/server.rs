@@ -587,6 +587,7 @@ async fn project_route(
             "jobs" => json!(jobs.list(&project.id)),
             "artifacts" => json!(jobs.artifacts(&project)?),
             "backends" => backends::state(projects, &project)?,
+            "firebase" => crate::firebase::state(projects, &project)?,
             "supabase" => crate::supabase::state(projects, &project)?,
             "signing" => signing::status(projects, &project),
             "assets" => projects.assets(&project)?,
@@ -816,6 +817,7 @@ async fn project_route(
             "web-publish" => (202, deploy::operation(jobs, project, &input)?),
             "store-upload" => (202, stores::submit(jobs, project, &input)?),
             "supabase" => (202, crate::supabase::operation(jobs, project, input)?),
+            "firebase" => (202, crate::firebase::operation(jobs, project, input)?),
             "backends" => (
                 202,
                 jobs.integrate(project, required(&input, "provider")?, &input["config"])?,

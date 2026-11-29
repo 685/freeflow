@@ -166,7 +166,7 @@ static PRIVATE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TEXT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(?i)\.(?:dart|ya?ml|jsonc?|md|txt|xml|plist|html|css|scss|jsx?|mjs|tsx?|swift|java|kt|kts|gradle|rb|sh|properties|xcconfig|pbxproj|entitlements|sql|svg|lock|toml|iml|arb|webmanifest|gitignore|gitattributes)$"
+    r"(?i)\.(?:dart|ya?ml|jsonc?|md|txt|xml|plist|html|css|scss|jsx?|mjs|tsx?|swift|java|kt|kts|gradle|rb|sh|properties|xcconfig|pbxproj|entitlements|sql|rules|svg|lock|toml|iml|arb|webmanifest|gitignore|gitattributes)$"
 ).unwrap()
 });
 static RESERVED: LazyLock<Regex> =

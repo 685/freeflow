@@ -162,7 +162,7 @@ impl Analyzers {
             }
             let analyzer = session.as_mut().unwrap();
             analyzer.last = Instant::now();
-            if saved {
+            if saved || action == "references" {
                 let others: Vec<_> = analyzer
                     .documents
                     .keys()
@@ -566,8 +566,52 @@ impl Analyzer {
                 self.wait_for_diagnostics(uri).await?;
                 let mut params = params;
                 params["context"] = json!({"includeDeclaration":false});
-                let result = self.request("textDocument/references", params).await?;
-                let locations = definitions(&result, projects, project, uri, text, 200);
+                let mut result = self
+                    .request("textDocument/references", params.clone())
+                    .await?;
+                let mut snapshots = HashMap::new();
+                let mut refreshed = false;
+                for entry in definition_entries(&result).iter().take(200) {
+                    let target = entry["uri"].as_str().unwrap_or_default();
+                    if target == uri {
+                        continue;
+                    }
+                    let Some(path) = project_location(entry, project) else {
+                        continue;
+                    };
+                    if snapshots.contains_key(&path) {
+                        continue;
+                    }
+                    if let Ok(source) = projects.file(project, &path) {
+                        if self.documents.get(target).is_none_or(|document| {
+                            Some(document.revision.as_str()) != source.revision.as_deref()
+                        }) {
+                            self.sync(target, &source.content).await?;
+                            refreshed = true;
+                        }
+                        snapshots.insert(path, source.revision);
+                    }
+                }
+                if refreshed {
+                    // Reconcile saved targets before returning ranges. The filesystem
+                    // watcher may still be processing an atomic save in another file.
+                    self.sync(uri, text).await?;
+                    if self.workspace_analysis_complete {
+                        self.request("dart/workspace/analysis/complete", Value::Null)
+                            .await?;
+                    }
+                    result = self.request("textDocument/references", params).await?;
+                }
+                let locations: Vec<_> = definitions(&result, projects, project, uri, text, 200)
+                    .into_iter()
+                    .filter(|entry| {
+                        snapshots
+                            .get(entry["path"].as_str().unwrap_or_default())
+                            .is_none_or(|revision| {
+                                entry["revision"].as_str() == revision.as_deref()
+                            })
+                    })
+                    .collect();
                 Ok(
                     json!({"locations":locations,"truncated":result.as_array().is_some_and(|items| items.len() > 200)}),
                 )
@@ -811,6 +855,17 @@ fn definition_position(entry: &Value) -> Option<Position> {
     serde_json::from_value(range["start"].clone()).ok()
 }
 
+fn project_location(entry: &Value, project: &Project) -> Option<String> {
+    let absolute = definition_file(entry)?;
+    Some(
+        absolute
+            .strip_prefix(&project.root)
+            .ok()?
+            .to_str()?
+            .replace('\\', "/"),
+    )
+}
+
 fn definitions(
     result: &Value,
     projects: &Projects,
@@ -823,21 +878,19 @@ fn definitions(
         .iter()
         .filter_map(|entry| {
             let uri = entry["targetUri"].as_str().or(entry["uri"].as_str())?;
-            let absolute = definition_file(entry)?;
-            let path = absolute
-                .strip_prefix(&project.root)
-                .ok()?
-                .to_str()?
-                .replace('\\', "/");
+            let path = project_location(entry, project)?;
             let position = definition_position(entry)?;
             let file;
-            let text = if current_uri == uri {
-                current_text
+            let (text, revision) = if current_uri == uri {
+                (current_text, None)
             } else {
                 file = projects.file(project, &path).ok()?;
-                &file.content
+                (file.content.as_str(), file.revision.as_deref())
             };
-            Some(json!({"path":path,"line":position.line+1,"offset":offset(text,position)?}))
+            Some(
+                json!({"path":path,"line":position.line+1,"column":position.character+1,
+                "offset":offset(text,position)?,"revision":revision}),
+            )
         })
         .take(limit)
         .collect()

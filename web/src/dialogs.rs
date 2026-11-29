@@ -51,6 +51,13 @@ pub(crate) enum View {
     SupabaseAdmin {
         panel: std::rc::Rc<crate::supabase_admin::Panel>,
     },
+    FirebaseAdmin {
+        panel: std::rc::Rc<crate::firebase_admin::Panel>,
+    },
+    BackendClient {
+        project: String,
+        provider: String,
+    },
     Theme {
         project: String,
         config: Value,
@@ -164,6 +171,9 @@ pub(crate) enum View {
         project: String,
     },
     Quick,
+    DartReferences {
+        results: std::rc::Rc<crate::editor_assist::references::Results>,
+    },
     DartActions {
         actions: std::rc::Rc<crate::editor_assist::actions::Menu>,
     },
@@ -550,6 +560,7 @@ pub async fn backends(selected: &str) -> Result {
     let firebase = selected == "firebase";
     let name = if firebase { "Firebase" } else { "Supabase" };
     let enabled = provider["enabled"] == true;
+    let local = firebase && !string(&provider["authEmulatorPort"]).is_empty();
     let tabs = format!(
         r#"<div class="dialog-tabs">{}{}</div>"#,
         button(
@@ -565,7 +576,9 @@ pub async fn backends(selected: &str) -> Result {
             if firebase { "soft" } else { "active" }
         )
     );
-    let mut content = if enabled {
+    let mut content = if local {
+        callout("Firebase is configured for local emulators.", false)
+    } else if enabled {
         callout(&format!("{name} is configured for this project."), false)
     } else {
         String::new()
@@ -595,7 +608,7 @@ pub async fn backends(selected: &str) -> Result {
                     field(
                         id,
                         label,
-                        string(&provider[*id]),
+                        if local { "" } else { string(&provider[*id]) },
                         if *required { "required" } else { "" },
                         "",
                     )
@@ -636,14 +649,19 @@ pub async fn backends(selected: &str) -> Result {
     } else {
         submit(&format!("Connect {name}"))
     };
-    let management = if firebase {
-        String::new()
-    } else {
-        format!(
-            r#"<div class="form-footer">{}</div>"#,
+    let management = format!(
+        r#"<div class="form-footer">{}{}</div>"#,
+        if firebase {
+            button("firebase-manage", "Firebase tools", "database", "outline")
+        } else {
             button("supabase-manage", "Database tools", "database", "outline")
-        )
-    };
+        },
+        if enabled {
+            button("backend-client", "Generate app integration", "", "outline")
+        } else {
+            String::new()
+        },
+    );
     open(
         View::Backend {
             project,
@@ -657,7 +675,7 @@ pub async fn backends(selected: &str) -> Result {
     Ok(())
 }
 
-async fn configure_backend(
+pub(crate) async fn configure_backend(
     version: u64,
     project: String,
     provider: String,
@@ -1178,6 +1196,12 @@ pub(crate) fn form_data(form: &Element) -> Value {
 
 async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
     match view {
+        View::FirebaseAdmin { panel } => {
+            crate::firebase_admin::submit_action(&panel, version, input).await?;
+        }
+        View::BackendClient { project, provider } => {
+            crate::backend_client::prepare(&project, &provider, version, &input).await?;
+        }
         View::SupabaseAdmin { panel } => {
             crate::supabase_admin::submit_action(&panel, version, input).await?;
         }
@@ -1339,6 +1363,12 @@ async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
 
 async fn act(view: View, version: u64, action: &str, element: &Element) -> Result {
     match view {
+        View::DartReferences { results } => {
+            crate::editor_assist::references::jump(&results, version, action).await?;
+        }
+        View::FirebaseAdmin { panel } => {
+            crate::firebase_admin::act(&panel, version, action, element).await?;
+        }
         View::SupabaseAdmin { panel } => {
             crate::supabase_admin::act(&panel, version, action, element).await?;
         }
@@ -1479,6 +1509,12 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
             config,
         } => match action {
             "firebase" | "supabase" => backends(action).await?,
+            "firebase-manage" if provider == "firebase" && current(&project) => {
+                crate::firebase_admin::open().await?
+            }
+            "backend-client" if config[&provider]["enabled"] == true && current(&project) => {
+                crate::backend_client::open(project, provider)
+            }
             "supabase-manage" if provider == "supabase" => crate::supabase_admin::open().await?,
             "copy-defines" => copy(string(&config["definesFile"]), "Dart defines path").await?,
             "disconnect" => {

@@ -1,5 +1,6 @@
 mod agent_panel;
 mod asset_panel;
+mod backend_client;
 mod component_panel;
 mod design_values;
 mod device_panel;
@@ -7,6 +8,7 @@ mod dialogs;
 mod dom;
 mod editor;
 mod editor_assist;
+mod firebase_admin;
 #[path = "../../src/modifier_kind.rs"]
 mod modifier_kind;
 mod phone_preview;

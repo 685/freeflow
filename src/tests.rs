@@ -1879,11 +1879,21 @@ fn backends_generate_initialization_and_reject_privileged_keys() {
         )
         .is_err()
     );
-    let source = backends::generate(true, true);
+    let source = backends::generate(true, true, false);
     assert!(source.contains("Firebase.initializeApp"));
     assert!(source.contains("Supabase.initialize"));
     assert!(source.contains("FIREBASE_IOS_APP_ID"));
     assert!(!source.contains(&config["key"]));
+    assert!(!source.contains("useAuthEmulator"));
+    let mut local = json!({
+        "mode":"emulators","projectId":"demo-freeflow","authEmulatorPort":"9099","firestoreEmulatorPort":"8080"
+    });
+    let demo = backends::validate("firebase", &local).unwrap().unwrap();
+    assert_eq!(demo["authEmulatorPort"], "9099");
+    assert_eq!(demo["firestoreEmulatorPort"], "8080");
+    assert!(backends::generate(true, false, true).contains("useFirestoreEmulator"));
+    local["projectId"] = json!("my-cloud-project");
+    assert!(backends::validate("firebase", &local).is_err());
 }
 
 #[tokio::test]

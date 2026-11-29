@@ -7,6 +7,7 @@ mod design_values;
 mod devices;
 mod edits;
 mod files;
+mod firebase;
 mod flutter;
 mod git;
 mod inspector;
