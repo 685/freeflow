@@ -19,7 +19,7 @@ fn connection(state: &State) -> Option<(Window, String)> {
     Some((frame().content_window()?, url.origin()))
 }
 
-fn send(state: &State, message: &str) {
+pub fn send(state: &State, message: &str) {
     if let Some((window, origin)) = connection(state) {
         let _ = window.post_message(&JsValue::from_str(message), &origin);
     }
@@ -136,6 +136,7 @@ fn update_tree(message: &Value) {
 
 pub fn reset(state: &mut State, keep_enabled: bool) {
     crate::preview_logs::reset();
+    crate::preview_capture::reset(state);
     state.inspect_ready = false;
     state.inspecting &= keep_enabled;
     state.pick_request += 1;
@@ -170,6 +171,7 @@ pub fn controls(state: &State) {
         "Pick widget in preview"
     };
     dom::disabled("inspect-preview", !state.inspect_ready);
+    crate::preview_capture::controls(state);
     crate::preview_canvas::render(state);
     dom::attr(&button, "title", title);
     dom::attr(
@@ -255,8 +257,13 @@ pub fn initialize() {
                 });
             }
             "freeflow:tree" => update_tree(&message),
+            "freeflow:capture" => crate::preview_capture::received(&message),
             "freeflow:app-log" => crate::preview_logs::enqueue(&message),
             "freeflow:zoom" => crate::preview_canvas::wheel_from_preview(&message),
+            "freeflow:workspace-key" => crate::workspace_keys::from_preview(
+                string(&message["code"]),
+                message["shift"] == true,
+            ),
             "freeflow:brightness-error" => {
                 dom::toast("Flutter could not change the preview brightness.", true)
             }
@@ -331,6 +338,7 @@ async fn pick(
     if file != path || mode != next_mode || stale {
         crate::select(path.to_owned(), next_mode).await?;
     }
+    let rendered_id = hit["rendered"].as_str().unwrap_or(&rendered_id);
     let (selected, row) = state::change(|state| {
         if !current(state) || state.file != path {
             return (false, None);
@@ -341,6 +349,7 @@ async fn pick(
         if found {
             state.widget = widget.to_owned();
             state.reveal_source_widget();
+            crate::preview_capture::locate(state, rendered_id);
         }
         let selector = if state.showing_rendered_widgets()
             && state

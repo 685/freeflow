@@ -320,16 +320,62 @@ fn context(projects: &Projects, project: &Project, hint: &Value) -> Value {
     else {
         return Value::Null;
     };
-    if projects.file(project, path).is_err() {
+    let Ok(source) = projects.file(project, path) else {
         return Value::Null;
-    }
+    };
     let widget = hint["widget"]
         .as_str()
         .filter(|widget| widget.len() < 14 && widget.bytes().all(|byte| byte.is_ascii_digit()));
     let kind = hint["type"]
         .as_str()
         .map(|value| value.chars().take(100).collect::<String>());
-    json!({"path":path,"widgetId":widget,"type":kind,"line":hint["line"].as_u64()})
+    let selection = json!({"path":path,"widgetId":widget,"type":kind,"line":hint["line"].as_u64()});
+    let Some(captured_revision) = hint["captureRevision"].as_str() else {
+        return selection;
+    };
+    if source.revision.as_deref() != Some(captured_revision) {
+        return json!({"path":path,"screenshotSourceChanged":true});
+    }
+    let scope = visual::Scope::for_source(projects, project, path, &source.content);
+    let Ok(outline) = visual::outline_in(&source.content, &scope) else {
+        return selection;
+    };
+    let Some(nodes) = outline["nodes"].as_array() else {
+        return selection;
+    };
+    let Some(node) = nodes.iter().find(|node| node["id"].as_str() == widget) else {
+        return selection;
+    };
+    let mut hierarchy = Vec::new();
+    let mut parent = node["parent"].as_str();
+    for _ in 0..20 {
+        let Some(id) = parent else { break };
+        let Some(ancestor) = nodes.iter().find(|node| node["id"] == id) else {
+            break;
+        };
+        hierarchy.push(json!({"type":ancestor["type"],"line":ancestor["line"]}));
+        parent = ancestor["parent"].as_str();
+    }
+    hierarchy.reverse();
+    let properties: Vec<_> = ["properties", "arguments"]
+        .into_iter()
+        .filter_map(|kind| node[kind].as_array())
+        .flatten()
+        .filter(|property| property["present"] == true)
+        .take(24)
+        .map(|property| {
+            let value = property["expression"]
+                .as_str()
+                .or_else(|| property["value"].as_str())
+                .map(str::to_owned)
+                .unwrap_or_else(|| property["value"].to_string());
+            json!({"name":property["name"],"value":value.chars().take(160).collect::<String>()})
+        })
+        .collect();
+    json!({
+        "path":path,"widgetId":node["id"],"type":node["type"],"line":node["line"],
+        "properties":properties,"ancestors":hierarchy,"screenshotSourceRevision":captured_revision
+    })
 }
 
 fn widget_edit_context(projects: &Projects, project: &Project, hint: &Value) -> Result<Value> {

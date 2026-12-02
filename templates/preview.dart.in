@@ -2,7 +2,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
-import 'dart:ui' show Brightness;
+import 'dart:math' as math;
+import 'dart:ui' show Brightness, ImageByteFormat;
 
 import 'package:flutter/foundation.dart' show debugBrightnessOverride;
 import 'package:flutter/rendering.dart';
@@ -48,20 +49,57 @@ extension type _BrowserMessage(JSObject _) implements JSObject {
   external JSAny? get data;
 }
 
+extension type _BrowserKey(JSObject _) implements JSObject {
+  external String get code;
+  external bool get altKey;
+  external bool get ctrlKey;
+  external bool get metaKey;
+  external bool get shiftKey;
+  external bool get isComposing;
+  external bool get repeat;
+  external void preventDefault();
+  external void stopPropagation();
+}
+
+Rect? _visibleBounds(RenderBox render, RenderView view) {
+  if (render.owner?.rootNode != view) return null;
+  var bounds = (Offset.zero & view.size).intersect(
+    MatrixUtils.transformRect(render.getTransformTo(null), render.paintBounds),
+  );
+  RenderObject current = render;
+  while (current != view) {
+    final parent = current.parent;
+    if (parent == null || !parent.paintsChild(current)) return null;
+    final clip = parent.describeApproximatePaintClip(current);
+    if (clip != null) {
+      bounds = bounds.intersect(
+        parent == view
+            ? clip
+            : MatrixUtils.transformRect(parent.getTransformTo(null), clip),
+      );
+    }
+    current = parent;
+  }
+  return bounds.isFinite && !bounds.isEmpty ? bounds : null;
+}
+
 Future<void> main(List<String> args) => runZoned(
   () => _start(args),
-  zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) {
-    parent.print(zone, line);
-    if (_origin.isEmpty || _window.strictEquals(_window.parent).toDart) return;
-    _window.parent.postMessage(
-      jsonEncode({
-        'type': 'freeflow:app-log',
-        'frame': Uri.base.queryParameters['freeflow'] ?? '',
-        'message': String.fromCharCodes(line.runes.take(4000)),
-      }).toJS,
-      _origin.toJS,
-    );
-  }),
+  zoneSpecification: ZoneSpecification(
+    print: (self, parent, zone, line) {
+      parent.print(zone, line);
+      if (_origin.isEmpty || _window.strictEquals(_window.parent).toDart)
+        return;
+      _window.parent.postMessage(
+        jsonEncode({
+          'type': 'freeflow:app-log',
+          'frame': Uri.base.queryParameters['freeflow'] ?? '',
+          'message': String.fromCharCodes(line.runes.take(4000)),
+        }).toJS,
+        _origin.toJS,
+      );
+    },
+  ),
 );
 
 Future<void> _start(List<String> args) async {
@@ -120,6 +158,7 @@ Future<void> _start(List<String> args) async {
       'line': line,
       'column': column,
       'type': element.widget.runtimeType.toString(),
+      'id': ids[element] ??= (++sequence).toString(),
     };
   }
 
@@ -142,7 +181,7 @@ Future<void> _start(List<String> args) async {
       }
       final source = location(element, delegate);
       if (source != null) {
-        final id = ids[element] ??= (++sequence).toString();
+        final id = source['id'] as String;
         final widget = element.widget;
         final label = widget is Text
             ? (widget.data ?? widget.textSpan?.toPlainText() ?? '')
@@ -192,8 +231,9 @@ Future<void> _start(List<String> args) async {
     String? selected;
     void add(Element element) {
       final source = location(element, delegate);
-      if (source != null && seen.add(source.values.join(':'))) {
-        selected ??= ids[element];
+      if (source != null &&
+          seen.add("${source['file']}:${source['line']}:${source['column']}")) {
+        selected ??= source['id'] as String;
         locations.add(source);
       }
     }
@@ -218,22 +258,160 @@ Future<void> _start(List<String> args) async {
     if (enabled && element != null) sendSelection(element);
   });
 
+  RenderView? implicitView() => binding.renderViews
+      .where(
+        (view) => identical(
+          view.flutterView,
+          binding.platformDispatcher.implicitView,
+        ),
+      )
+      .firstOrNull;
+
   void onContextMenu(_BrowserWheel event) {
-    final view = binding.platformDispatcher.implicitView;
-    if (!enabled || view == null) return;
+    if (!enabled) return;
+    final view = implicitView();
+    final root = binding.rootElement;
+    if (view == null || root == null) return;
     final x = event.clientX;
     final y = event.clientY;
     if (!x.isFinite || !y.isFinite) return;
-    final hits = HitTestResult();
-    binding.hitTestInView(hits, Offset(x, y), view.viewId);
-    for (final hit in hits.path) {
-      final target = hit.target;
-      final creator = target is RenderObject ? target.debugCreator : null;
-      if (creator is DebugCreator && sendSelection(creator.element, [x, y])) {
-        event.preventDefault();
-        event.stopPropagation();
-        break;
+    final point = Offset(x, y);
+    final delegate = InspectorSerializationDelegate(service: service);
+    var visited = 0;
+    // Flutter's inspector puts an IgnorePointer above the app while picking.
+    // Use painted bounds so right-click works after that overlay is active.
+    Element? at(Element element, int depth) {
+      if (++visited > 12000 || depth > 600) return null;
+      final children = <Element>[];
+      element.visitChildren(children.add);
+      for (final child in children.reversed) {
+        final hit = at(child, depth + 1);
+        if (hit != null) return hit;
       }
+      if (location(element, delegate) != null) {
+        final render = element.findRenderObject();
+        if (render is RenderBox &&
+            render.attached &&
+            render.hasSize &&
+            (_visibleBounds(render, view)?.contains(point) ?? false)) {
+          return element;
+        }
+      }
+      return null;
+    }
+
+    final hit = at(root, 0);
+    if (hit != null && sendSelection(hit, [x, y])) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  RenderBox? findWidget(Map<String, Object?> target) {
+    final root = binding.rootElement;
+    final path = target['path'];
+    final line = target['line'];
+    final column = target['column'];
+    if (root == null || path is! String || column is! int) return null;
+    final delegate = InspectorSerializationDelegate(service: service);
+    final referencedFile = Uri(path: path).toString();
+    final files = {
+      'package:@PACKAGE@/${referencedFile.substring(4)}',
+      'org-dartlang-app:/$referencedFile',
+      '$_libraryUri${referencedFile.substring(4)}',
+    };
+    final preferred = target['rendered'];
+    var closest = 13;
+    var visited = 0;
+    RenderBox? found;
+    void visit(Element element, int depth) {
+      if (++visited > 12000 || depth > 600) return;
+      final source = location(element, delegate);
+      if (source != null &&
+          files.contains(source['file']) &&
+          source['line'] == line &&
+          (source['type'] as String).split('<').first == target['type'] &&
+          (preferred == null || preferred == source['id'])) {
+        final distance = ((source['column'] as int) - column).abs();
+        final render = element.findRenderObject();
+        if (render is RenderBox && render.attached && render.hasSize) {
+          if (distance < closest) {
+            closest = distance;
+            found = render;
+          } else if (distance == closest && !identical(render, found)) {
+            found = null;
+          }
+        }
+      }
+      element.visitChildren((child) => visit(child, depth + 1));
+    }
+
+    visit(root, 0);
+    return found;
+  }
+
+  Future<void> capture(String request, Map<String, Object?>? target) async {
+    void failed(String reason) =>
+        send({'type': 'freeflow:capture', 'request': request, 'error': reason});
+
+    try {
+      await binding.endOfFrame;
+      final view = implicitView();
+      final layer = view?.debugLayer;
+      if (view == null || layer is! OffsetLayer || view.size.isEmpty) {
+        failed('The Flutter preview has not drawn a frame yet.');
+        return;
+      }
+      var bounds = Offset.zero & view.size;
+      if (target != null) {
+        final render = findWidget(target);
+        if (render == null) {
+          failed('Select one visible widget in the rendered tree or preview.');
+          return;
+        }
+        final visible = _visibleBounds(render, view);
+        if (visible == null) {
+          failed('Scroll the selected widget into view before capturing it.');
+          return;
+        }
+        bounds = visible;
+      }
+      // The root TransformLayer paints in physical pixels.
+      final dpi = view.flutterView.devicePixelRatio;
+      final physical = Rect.fromLTRB(
+        bounds.left * dpi,
+        bounds.top * dpi,
+        bounds.right * dpi,
+        bounds.bottom * dpi,
+      );
+      final longest = math.max(physical.width, physical.height);
+      // toImage rounds up, including any fractional part from scaling.
+      var scale = math.min(1.0, 999.99 / longest);
+      for (var attempt = 0; attempt < 4; attempt++) {
+        final image = await layer.toImage(physical, pixelRatio: scale);
+        try {
+          final bytes = await image.toByteData(format: ImageByteFormat.png);
+          if (bytes != null && bytes.lengthInBytes <= 680000) {
+            send({
+              'type': 'freeflow:capture',
+              'request': request,
+              'png': base64Encode(
+                bytes.buffer.asUint8List(
+                  bytes.offsetInBytes,
+                  bytes.lengthInBytes,
+                ),
+              ),
+            });
+            return;
+          }
+        } finally {
+          image.dispose();
+        }
+        scale *= 0.6;
+      }
+      failed('This screenshot is too large to attach.');
+    } catch (_) {
+      failed('Flutter could not capture this frame.');
     }
   }
 
@@ -247,6 +425,26 @@ Future<void> _start(List<String> args) async {
       return;
     }
     final action = (data as JSString).toDart;
+    if (action.startsWith('freeflow:capture:') && action.length <= 8192) {
+      final Object? input;
+      try {
+        input = jsonDecode(action.substring('freeflow:capture:'.length));
+      } on FormatException {
+        return;
+      }
+      if (input is! Map<String, Object?>) return;
+      final request = input['request'];
+      final target = input['target'];
+      if (request is String &&
+          request.length < 32 &&
+          (target == null ||
+              target is Map<String, Object?> &&
+                  target['path'] is String &&
+                  (target['path'] as String).startsWith('lib/'))) {
+        unawaited(capture(request, target as Map<String, Object?>?));
+      }
+      return;
+    }
     if (action.startsWith('freeflow:tree:')) {
       tree(action.substring('freeflow:tree:'.length));
       return;
@@ -288,6 +486,42 @@ Future<void> _start(List<String> args) async {
   }
 
   _window.addEventListener('message'.toJS, onMessage.toJS);
+  void onKey(_BrowserKey key) {
+    if (!key.altKey ||
+        key.ctrlKey ||
+        key.metaKey ||
+        key.repeat ||
+        key.isComposing) {
+      return;
+    }
+    final workspaceKey = key.shiftKey
+        ? const ['KeyI', 'KeyB', 'KeyF'].contains(key.code)
+        : const [
+            'Digit0',
+            'Digit2',
+            'Digit3',
+            'Digit4',
+            'PageUp',
+            'PageDown',
+            'KeyS',
+            'Slash',
+          ].contains(key.code);
+    if (workspaceKey) {
+      key.preventDefault();
+      key.stopPropagation();
+      send({
+        'type': 'freeflow:workspace-key',
+        'code': key.code,
+        'shift': key.shiftKey,
+      });
+    }
+  }
+
+  _window.addEventListener(
+    'keydown'.toJS,
+    onKey.toJS,
+    _EventOptions(passive: false, capture: true),
+  );
   _window.addEventListener(
     'contextmenu'.toJS,
     onContextMenu.toJS,

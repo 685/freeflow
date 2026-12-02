@@ -21,12 +21,27 @@ fn selected_image() -> Option<File> {
 }
 
 fn refresh_image() {
-    let name = selected_image().map(|file| file.name());
+    let screenshot = id("agent-screenshot");
+    let captured = state::read(|state| {
+        state.capture.attachment.as_ref().map(|(image, _)| {
+            dom::attr(
+                &screenshot,
+                "src",
+                &format!("data:image/png;base64,{}", string(&image["data"])),
+            );
+            string(&image["name"]).to_owned()
+        })
+    });
+    screenshot.set_hidden(captured.is_none());
+    if captured.is_none() {
+        let _ = screenshot.remove_attribute("src");
+    }
+    let name = captured.or_else(|| selected_image().map(|file| file.name()));
     hidden("agent-attachment", name.is_none());
     dom::text("agent-attachment-name", name.as_deref().unwrap_or_default());
 }
 
-fn busy(state: &State) -> bool {
+pub fn busy(state: &State) -> bool {
     state.agent_posting || !state.agent_job.is_null()
 }
 
@@ -45,16 +60,24 @@ pub fn context(state: &State) {
     if !state.agent_open {
         return;
     }
-    let widget = selected_widget(state);
+    let capture = state.capture.attachment.as_ref().map(|(_, hint)| hint);
+    let widget = capture.or_else(|| selected_widget(state));
+    let path = capture
+        .and_then(|hint| hint["path"].as_str())
+        .unwrap_or_else(|| state.current_file());
     let text = if let Some(widget) = widget {
-        format!(
-            "{} · {}:{}",
-            string(&widget["type"]),
-            dom::basename(state.current_file()),
-            widget["line"]
-        )
+        if capture.is_some() && widget["widget"].is_null() {
+            "Flutter preview".into()
+        } else {
+            format!(
+                "{} · {}:{}",
+                string(&widget["type"]),
+                dom::basename(path),
+                widget["line"]
+            )
+        }
     } else {
-        state.current_file().to_owned()
+        path.to_owned()
     };
     dom::text("agent-context", &text);
     dom::attr(&id("agent-context"), "title", &text);
@@ -156,6 +179,7 @@ fn render(state: &State) {
         disabled(control, waiting);
     }
     disabled("agent-new", waiting || messages.is_empty());
+    crate::preview_capture::controls(state);
     hidden("agent-stop", state.agent_job.is_null());
     hidden("agent-send", !state.agent_job.is_null());
     context(state);
@@ -211,10 +235,24 @@ async fn open() -> Result {
         layout(state);
         render(state);
     });
-    if let Some(workbench) = dom::find(".workbench") {
-        dom::toggle(&workbench, "show-inspector", true);
-    }
+    crate::workspace_keys::show_agent();
     refresh(&project).await
+}
+
+pub fn attach_capture(image: Value, hint: Value) {
+    image_input().set_value("");
+    state::change(|state| state.capture.attachment = Some((image, hint)));
+    refresh_image();
+    dom::spawn(focus_prompt());
+}
+
+pub async fn focus_prompt() -> Result {
+    let project = crate::project_id()?;
+    open().await?;
+    if crate::current(&project) && state::read(|state| state.agent_open && !busy(state)) {
+        let _ = id("agent-prompt").focus();
+    }
+    Ok(())
 }
 
 pub async fn prepare(prompt: &str) -> Result {
@@ -241,6 +279,7 @@ pub(crate) async fn generate_project(
     if !crate::current(project) || state::read(busy) {
         return Ok(());
     }
+    state::change(crate::preview_capture::clear_attachment);
     image_input().set_files(image.as_ref());
     refresh_image();
     if state::read(|state| state.agent["provider"]["configured"] == true) {
@@ -249,7 +288,7 @@ pub(crate) async fn generate_project(
     Ok(())
 }
 
-fn close() {
+pub fn close() {
     state::change(|state| {
         state.agent_open = false;
         layout(state);
@@ -257,6 +296,7 @@ fn close() {
     if let Some(workbench) = dom::find(".workbench") {
         dom::toggle(&workbench, "show-inspector", false);
     }
+    dom::attr(&id("mobile-inspector"), "aria-pressed", "false");
 }
 
 async fn settings(project: String) -> Result {
@@ -491,9 +531,15 @@ async fn send() -> Result {
             "Save the project’s code drafts or switch the Agent to Ask.",
         ));
     }
-    let hint = state::read(|state| {
+    let (capture, hint) = state::read(|state| {
+        if let Some((image, hint)) = &state.capture.attachment {
+            return (Some(image.clone()), hint.clone());
+        }
         let widget = selected_widget(state).cloned().unwrap_or_default();
-        json!({"path":state.current_file(),"widget":widget["id"],"type":widget["type"],"line":widget["line"]})
+        (
+            None,
+            json!({"path":state.current_file(),"widget":widget["id"],"type":widget["type"],"line":widget["line"]}),
+        )
     });
     let thread = state::read(|state| state.agent["thread"].clone());
     state::change(|state| {
@@ -501,7 +547,10 @@ async fn send() -> Result {
         render(state);
     });
     let outcome = async {
-        let image = attachment(selected_image()).await?;
+        let image = match capture {
+            Some(image) => image,
+            None => attachment(selected_image()).await?,
+        };
         let mut job = project_post(
             &project,
             "agent",
@@ -570,6 +619,7 @@ pub async fn poll(project: &str) -> Result {
     });
     if succeeded {
         image_input().set_value("");
+        state::change(crate::preview_capture::clear_attachment);
         refresh_image();
     } else {
         let field = id("agent-prompt");
@@ -657,9 +707,15 @@ pub fn initialize() {
     dom::click("agent-attach", || image_input().click());
     dom::click("agent-remove-image", || {
         image_input().set_value("");
+        state::change(crate::preview_capture::clear_attachment);
         refresh_image();
+        state::read(context);
     });
-    dom::listen(&image_input(), "change", |_| refresh_image());
+    dom::listen(&image_input(), "change", |_| {
+        state::change(crate::preview_capture::clear_attachment);
+        refresh_image();
+        state::read(context);
+    });
     dom::click("agent-stop", || {
         dom::spawn(async {
             let job = state::read(|state| string(&state.agent_job["id"]).to_owned());

@@ -1,21 +1,22 @@
 use crate::{
     dom::{
-        self, Error, Result, closest, disabled, escape as h, html, icon, id, project_route, send,
-        string,
+        self, Error, Result, closest, disabled, escape as h, html, id, project_route, send, string,
     },
     state::{self, Mode, PLAN, State},
     view,
 };
 use serde_json::json;
 use wasm_bindgen::JsCast;
-use web_sys::HtmlInputElement;
 
+pub(crate) mod page;
 pub(crate) mod theme;
 
 const GOAL: &str = "## Goal";
 const SCREENS: &str = "## Screens";
 const SUMMARY: &str = "  - Summary: ";
 const LINKS: &str = "  - Opens: ";
+const LAYOUT: &str = "  - Layout: ";
+pub const DRAFT_PROMPT: &str = "Draft or refine FREEFLOW_PLAN.md for this Flutter app. Update only that plan. Use ## Goal and ## Screens with one checklist item per screen. For each screen add indented Summary and Opens bullets with screen names separated by commas. Sketch the screen top to bottom with indented bullets in the format `  - Layout: kind | label`. Use the kinds header, text, image, search, list, card, field, button, tabs. Give each element a short app-specific label. My app idea is: ";
 
 struct Document {
     lines: Vec<String>,
@@ -98,7 +99,7 @@ impl Document {
                         summary = Some(next);
                     } else if text.starts_with(LINKS) && links.is_none() {
                         links = Some(next);
-                    } else {
+                    } else if !text.starts_with("  ") {
                         break;
                     }
                     next += 1;
@@ -140,8 +141,13 @@ impl Document {
             end -= 1;
         }
         let count = self.screens().len();
-        self.lines
-            .insert(end, format!("- [ ] Screen {}", count + 1));
+        let screens = self.screens();
+        let names = screens.iter().map(|screen| screen.name).collect::<Vec<_>>();
+        let name = (count + 1..)
+            .map(|number| format!("Screen {number}"))
+            .find(|name| !names.contains(&name.as_str()))
+            .expect("unique screen name");
+        self.lines.insert(end, format!("- [ ] {name}"));
     }
 
     fn update(&mut self, index: usize, field: &str, value: &str, checked: bool) {
@@ -226,19 +232,7 @@ pub fn render(state: &State) {
         r#"<label class="form-field plan-goal"><span>App goal</span><textarea id="plan-goal" rows="3" maxlength="10000" placeholder="What should this app do?">{}</textarea></label>"#,
         h(&plan.goal())
     );
-    for (index, screen) in plan.screens().iter().enumerate() {
-        body.push_str(&format!(
-            r#"<article class="plan-screen" data-screen="{index}">
-              <div class="inline-actions">{}<button type="button" class="icon-button" data-plan-remove aria-label="Remove planned screen" title="Remove screen">{}</button></div>
-              <label class="form-field"><span>Screen name</span><input data-plan-field="name" maxlength="100" value="{}" placeholder="Screen name"></label>
-              <label class="form-field"><span>Summary</span><input data-plan-field="summary" maxlength="700" value="{}" placeholder="Main content and actions"></label>
-              <label class="form-field"><span>Opens</span><input data-plan-field="links" maxlength="300" value="{}" placeholder="Linked screens"></label>
-              <label class="check-row"><input type="checkbox" data-plan-field="ready"{}>Ready to build</label>
-            </article>"#,
-            icon("phone",18), icon("trash",15), h(screen.name), h(plan.line_value(screen.summary, SUMMARY)),
-            h(plan.line_value(screen.links, LINKS)), if screen.ready { " checked" } else { "" }
-        ));
-    }
+    body.push_str(&page::cards(&plan));
     html("plan-screens", body);
 }
 
@@ -281,14 +275,15 @@ async fn prepare(build: bool) -> Result {
         if !crate::current(&project) {
             return Err(Error::new("Open the project with the app plan."));
         }
-        crate::agent_panel::prepare("Read FREEFLOW_PLAN.md and build the Flutter app from the planned screens, user flows and goal. Apply the palette and typography from the Theme section to the global Flutter theme. Inspect existing code first and preserve app behavior that the plan keeps.").await
+        crate::agent_panel::prepare("Read FREEFLOW_PLAN.md and build the Flutter app from the planned screens, user flows and goal. Implement each screen's Layout elements in their planned order and connect the destinations in Opens. Apply the palette and typography from the Theme section to the global Flutter theme. Inspect existing code first and preserve app behavior that the plan keeps.").await
     } else {
-        crate::agent_panel::prepare("Draft or refine FREEFLOW_PLAN.md for this Flutter app. Update only that plan. Use ## Goal and ## Screens with one checklist item per screen, followed by indented Summary and Opens bullets. My app idea is: ").await
+        crate::agent_panel::prepare(DRAFT_PROMPT).await
     }
 }
 
 pub fn initialize() {
     theme::initialize();
+    page::initialize();
     dom::click("plan-layout", || {
         state::change(|state| {
             state.plan_markdown = !state.plan_markdown;
@@ -305,12 +300,8 @@ pub fn initialize() {
     });
     dom::click("plan-add", || {
         change(Document::add, true);
-        if let Some(field) = dom::all("[data-plan-field=name]")
-            .pop()
-            .and_then(|field| field.dyn_into::<HtmlInputElement>().ok())
-        {
-            let _ = field.focus();
-            field.select();
+        if let Some(index) = dom::all("#plan-screens [data-screen]").len().checked_sub(1) {
+            page::open(index);
         }
     });
     dom::click("plan-draft", || dom::spawn(prepare(false)));
@@ -331,20 +322,30 @@ pub fn initialize() {
             .zip(field.get_attribute("data-plan-field"))
         {
             let checked = field
-                .dyn_ref::<HtmlInputElement>()
-                .is_some_and(HtmlInputElement::checked);
+                .dyn_ref::<web_sys::HtmlInputElement>()
+                .is_some_and(web_sys::HtmlInputElement::checked);
             change(|doc| doc.update(index, &name, &value, checked), false);
         }
     });
     dom::listen(&screens, "click", |event| {
-        if closest(&event, "[data-plan-remove]").is_none() {
-            return;
-        }
         if let Some(index) = closest(&event, "[data-screen]")
             .and_then(|node| node.get_attribute("data-screen"))
             .and_then(|value| value.parse().ok())
         {
-            change(|doc| doc.update(index, "remove", "", false), true);
+            if closest(&event, "[data-plan-remove]").is_some() {
+                change(|doc| doc.update(index, "remove", "", false), true);
+            } else if closest(&event, "[data-plan-edit]").is_some() {
+                page::open(index);
+            }
+        }
+        if let Some(index) = closest(&event, "[data-plan-jump]")
+            .and_then(|button| button.get_attribute("data-plan-jump"))
+            && let Some(target) = dom::find(&format!(
+                "#plan-screens [data-screen=\"{index}\"] [data-plan-edit]"
+            ))
+        {
+            let _ = target.unchecked_ref::<web_sys::HtmlElement>().focus();
+            target.scroll_into_view_with_bool(false);
         }
     });
 }

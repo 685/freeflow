@@ -27,6 +27,9 @@ pub fn controls(node: &Value, menu: bool) -> String {
     }
     if menu {
         output.push_str(r#"<button type="button" class="button soft small" role="menuitem" data-widget-prompt-edit>Prompt Edit</button>"#);
+        if state::read(crate::preview_capture::can_capture_widget) {
+            output.push_str(r#"<button type="button" class="button soft small" role="menuitem" data-widget-capture>Add to Agent</button>"#);
+        }
         output.push_str(&crate::component_panel::controls(node, true));
         if node["libraryChildren"] == true {
             output.push_str(r#"<button type="button" class="button soft small" role="menuitem" data-widget-library="insert">Add widget</button>"#);

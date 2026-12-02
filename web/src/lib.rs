@@ -14,6 +14,7 @@ mod modifier_kind;
 mod phone_preview;
 mod planner;
 mod preview_canvas;
+mod preview_capture;
 mod preview_inspector;
 mod preview_logs;
 mod property_panel;
@@ -27,6 +28,7 @@ mod view;
 mod web_publish;
 mod widget_clipboard;
 mod widget_library;
+mod workspace_keys;
 
 use crate::{
     dom::{
@@ -39,7 +41,7 @@ use gloo_timers::future::TimeoutFuture;
 use serde_json::{Value, json};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Blob, DragEvent, Element, KeyboardEvent, ResizeObserver, Url};
+use web_sys::{Blob, DragEvent, Element, ResizeObserver, Url};
 
 fn project_id() -> Result<String> {
     state::read(|state| {
@@ -761,22 +763,6 @@ fn register_events() {
             Ok(())
         })
     });
-    for (button, class) in [
-        ("mobile-explorer", "show-explorer"),
-        ("mobile-inspector", "show-inspector"),
-    ] {
-        ui::click(button, move || {
-            if let Some(workbench) = ui::find(".workbench") {
-                if let Ok(open) = workbench.class_list().toggle(class) {
-                    ui::attr(
-                        &id(button),
-                        "aria-pressed",
-                        if open { "true" } else { "false" },
-                    );
-                }
-            }
-        });
-    }
     for button in all("[data-mode]") {
         let mode = Mode::parse(&button.get_attribute("data-mode").unwrap_or_default());
         ui::listen(&button, "click", move |_| {
@@ -842,25 +828,6 @@ fn register_events() {
                 }
             });
             ui::spawn(select(ui::value(&element), mode));
-        }
-    });
-    ui::listen(&ui::doc(), "keydown", |event| {
-        let Ok(key) = event.dyn_into::<KeyboardEvent>() else {
-            return;
-        };
-        if !(key.ctrl_key() || key.meta_key()) || key.alt_key() {
-            return;
-        }
-        match key.key().to_lowercase().as_str() {
-            "s" if state::read(|state| state.mode != Mode::Design) => {
-                key.prevent_default();
-                ui::spawn(save_draft());
-            }
-            "p" if project_id().is_ok() => {
-                key.prevent_default();
-                dialogs::quick_open();
-            }
-            _ => {}
         }
     });
     tree_events();
@@ -1149,6 +1116,8 @@ fn start() -> std::result::Result<(), JsValue> {
     dialogs::initialize();
     register_events();
     preview_inspector::initialize();
+    preview_capture::initialize();
+    workspace_keys::initialize();
     widget_clipboard::initialize();
     saved_edits::initialize();
     preview_canvas::initialize();

@@ -133,7 +133,8 @@ pub fn resolve(projects: &Projects, project: &Project, input: &Value) -> Result<
             .min_by_key(|node| node["column"].as_u64().unwrap_or_default().abs_diff(column))
             .filter(|node| node["column"].as_u64().unwrap_or_default().abs_diff(column) <= 12);
         let hit = json!({"path":path,"line":line,"position":offset,"revision":source.revision,
-            "widget":node.and_then(|node| node["id"].as_str())});
+            "widget":node.and_then(|node| node["id"].as_str()),
+            "rendered":location["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 16 && id.bytes().all(|byte| byte.is_ascii_digit()))});
         if node.is_some() {
             return Ok(hit);
         }

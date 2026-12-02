@@ -162,6 +162,9 @@ pub(crate) enum View {
         project: String,
         generation: u64,
     },
+    PlanPage {
+        context: std::rc::Rc<crate::planner::page::Context>,
+    },
     ComponentReferences {
         project: String,
         generation: u64,
@@ -171,6 +174,7 @@ pub(crate) enum View {
         project: String,
     },
     Quick,
+    Shortcuts,
     DartReferences {
         results: std::rc::Rc<crate::editor_assist::references::Results>,
     },
@@ -366,7 +370,8 @@ pub fn projects() {
         "Projects",
         "",
         format!(
-            r#"<div class="dialog-list">{content}</div><div class="form-footer">{}{}{}</div>"#,
+            r#"<div class="dialog-list">{content}</div><div class="form-footer">{}{}{}{}</div>"#,
+            button("keyboard-shortcuts", "Keyboard shortcuts", "", "soft"),
             button("clone-project", "Clone repository", "branch", "outline"),
             button("import-folder", "Import folder", "folder", "outline"),
             button("create-project", "New project", "plus", "primary")
@@ -417,7 +422,8 @@ pub fn create() {
 fn create_prompt() {
     let content = format!(
         r#"<label class="form-field"><span>What should the app do?</span><textarea name="prompt" rows="5" maxlength="12000" autofocus></textarea></label>
-        <label class="form-field"><span>Reference image</span><input id="create-reference-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>Optional with a text prompt. Images can be up to 3 MiB.</small></label>{}{}"#,
+        <label class="form-field"><span>Reference image</span><input id="create-reference-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>Optional with a text prompt. Images can be up to 3 MiB.</small></label>
+        <label class="check-row"><input type="checkbox" name="planFirst">Plan screens before building</label>{}{}"#,
         field(
             "name",
             "App name",
@@ -1137,28 +1143,37 @@ pub fn quick_open() {
         r#"<div class="form">{}<div class="dialog-list" id="quick-results"></div></div>"#,
         field(
             "search",
-            "Search project files",
+            "Search files and commands",
             "",
-            r#"autofocus placeholder="lib/main.dart""#,
+            r#"autofocus placeholder="lib/main.dart or > toggle""#,
             ""
         )
     );
-    open(View::Quick, "Open file", "", content);
+    open(View::Quick, "Command palette", "", content);
     search("");
 }
 
 fn search(term: &str) {
     let term = term.trim().to_lowercase();
-    let entries: String = state::read(|state| {
-        state.tree.iter().filter(|entry| entry["type"] == "file")
-        .map(|entry| string(&entry["path"])).filter(|path| path.to_lowercase().contains(&term)).take(16)
-        .map(|path| format!(r#"<button type="button" class="button soft" data-dialog-action="quick" data-path="{}">{}{}</button>"#,
-            h(path), icon("file", 16), h(path))).collect()
-    });
+    let mut entries = String::new();
+    if let Some(command) = term.strip_prefix('>') {
+        entries.push_str(&crate::workspace_keys::command_results(
+            command.trim(),
+            true,
+        ));
+    } else {
+        entries = state::read(|state| {
+            state.tree.iter().filter(|entry| entry["type"] == "file")
+            .map(|entry| string(&entry["path"])).filter(|path| path.to_lowercase().contains(&term)).take(16)
+            .map(|path| format!(r#"<button type="button" class="button soft" data-dialog-action="quick" data-path="{}">{}{}</button>"#,
+                h(path), icon("file", 16), h(path))).collect()
+        });
+        entries.push_str(&crate::workspace_keys::command_results(&term, false));
+    }
     html(
         "quick-results",
         if entries.is_empty() {
-            r#"<p class="dialog-help">No matching files.</p>"#
+            r#"<p class="dialog-help">No matching files or commands.</p>"#
         } else {
             &entries
         },
@@ -1209,6 +1224,9 @@ async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
             project,
             generation,
         } => crate::planner::theme::apply(&project, generation, version, &input)?,
+        View::PlanPage { context } if current_view(version) => {
+            crate::planner::page::apply(&context, version, &input)?;
+        }
         View::AppIcons { project, config } => {
             crate::asset_panel::save_app_icons(&project, version, &config, input).await?
         }
@@ -1276,11 +1294,28 @@ async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
             } else {
                 prompt
             };
+            let plan_first = input["planFirst"] == true;
+            let plan_prompt = if plan_first {
+                format!("{}{prompt}", crate::planner::DRAFT_PROMPT)
+            } else {
+                String::new()
+            };
+            if plan_prompt.len() > 24_000 {
+                return Err(Error::new(
+                    "Shorten the prompt so there is room for the screen plan instructions.",
+                ));
+            }
             let data = json!({"name":name,"template":"blank","organization":input["organization"]});
             if let Some(project) = new_project(data, false).await?
                 && current_view(version)
             {
                 close_current(version);
+                let prompt = if plan_first {
+                    select(crate::MAIN.into(), Mode::Plan).await?;
+                    plan_prompt.as_str()
+                } else {
+                    prompt
+                };
                 crate::agent_panel::generate_project(&project, prompt, reference).await?;
             }
         }
@@ -1463,6 +1498,7 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
         }
         View::Projects if action == "import-folder" => import(),
         View::Projects if action == "clone-project" => crate::source_control::clone_dialog(),
+        View::Projects if action == "keyboard-shortcuts" => crate::workspace_keys::help(),
         View::Devices { project } if current(&project) => {
             crate::device_panel::act(&project, version, action).await?;
         }
@@ -1622,6 +1658,12 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
                 select(file, Mode::Code).await?;
             }
         }
+        View::Quick => {
+            if let Some(action) = action.strip_prefix("workspace-") {
+                close_current(version);
+                crate::workspace_keys::execute(action);
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -1684,8 +1726,9 @@ pub fn initialize() {
         });
     });
     dom::listen(&body, "input", |event| {
-        if let Some(field) = dom::target(&event)
-            .filter(|field| field.get_attribute("name").as_deref() == Some("search"))
+        if matches!(view().1, View::Quick)
+            && let Some(field) = dom::target(&event)
+                .filter(|field| field.get_attribute("name").as_deref() == Some("search"))
         {
             search(&dom::value(&field));
         }
@@ -1694,12 +1737,38 @@ pub fn initialize() {
         let Ok(key) = event.dyn_into::<KeyboardEvent>() else {
             return;
         };
-        if key.key() == "Enter" && matches!(view().1, View::Quick) {
-            key.prevent_default();
-            if let Some(button) = dom::find("#quick-results button")
-                .and_then(|node| node.dyn_into::<HtmlElement>().ok())
-            {
-                button.click();
+        if matches!(view().1, View::Quick) {
+            let field = closest(&key, "input[name=search]");
+            let choices = dom::all("#quick-results button");
+            let active = dom::doc().active_element();
+            let current = choices
+                .iter()
+                .position(|choice| Some(choice) == active.as_ref());
+            match key.key().as_str() {
+                "Enter" if field.is_some() => {
+                    if let Some(first) = choices.first() {
+                        key.prevent_default();
+                        first.unchecked_ref::<HtmlElement>().click();
+                    }
+                }
+                "ArrowDown" | "ArrowUp" if field.is_some() || current.is_some() => {
+                    key.prevent_default();
+                    let next = if key.key() == "ArrowDown" {
+                        current.map_or(0, |index| index + 1)
+                    } else {
+                        current
+                            .and_then(|index| index.checked_sub(1))
+                            .unwrap_or(usize::MAX)
+                    };
+                    let node = choices
+                        .get(next)
+                        .cloned()
+                        .or_else(|| dom::find("#modal input[name=search]"));
+                    if let Some(node) = node {
+                        let _ = node.unchecked_ref::<HtmlElement>().focus();
+                    }
+                }
+                _ => {}
             }
         }
     });

@@ -41,6 +41,7 @@
 
   <main class="workbench">
     <aside class="left-pane" aria-label="Project explorer">
+      <div id="resize-explorer" class="panel-divider" role="separator" aria-label="Resize explorer" aria-orientation="vertical" aria-valuemin="190" aria-valuemax="480" tabindex="0"></div>
       <div class="explorer-header">
         <div class="pane-title">Explorer</div>
         <button type="button" id="new-project" class="icon-button" aria-label="New project" title="New project"><span data-icon="plus"></span></button>
@@ -129,6 +130,7 @@
             <button type="button" id="preview-zoom-in" class="icon-button" aria-label="Zoom in" title="Zoom in"><span data-icon="plus"></span></button>
             <button type="button" id="preview-fit" class="icon-button" aria-label="Fit preview" title="Fit and center preview"><span data-icon="expand"></span></button>
             <button type="button" id="preview-pan" class="icon-button" aria-label="Pan mode" title="Pan preview. Drag to move; Escape to return to the app." aria-pressed="false"><span data-icon="hand"></span></button>
+            <button type="button" id="capture-preview" class="icon-button" title="Capture preview for Agent" aria-label="Capture preview for Agent" disabled><span data-icon="capture"></span></button>
             <select id="preview-brightness" aria-label="App brightness"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
             <span id="canvas-info" class="canvas-info"></span>
           </div>
@@ -194,6 +196,7 @@
     </section>
 
     <aside class="right-pane" aria-label="Properties and Agent">
+      <div id="resize-inspector" class="panel-divider" role="separator" aria-label="Resize properties and Agent" aria-orientation="vertical" aria-valuemin="190" aria-valuemax="480" tabindex="0"></div>
       <div class="inspector-header" id="properties-heading"><span data-icon="sliders"></span><div class="pane-title">Properties</div></div>
       <div id="inspector" class="inspector"></div>
       <section id="agent-panel" class="agent-panel" aria-label="Project Agent" hidden>
@@ -210,6 +213,7 @@
         <form id="agent-form" class="agent-form">
           <div id="agent-context" class="agent-context ellipsis"></div>
           <div id="agent-attachment" class="agent-attachment" hidden>
+            <img id="agent-screenshot" alt="Screenshot attached to message" hidden>
             <span id="agent-attachment-name" class="ellipsis"></span>
             <button id="agent-remove-image" type="button" class="icon-button" aria-label="Remove image"><span data-icon="x"></span></button>
           </div>

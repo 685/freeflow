@@ -260,7 +260,12 @@ fn widget_rows(
         } else {
             format!(r#" data-widget-placement="{}""#, h(string(&original["id"])))
         };
-        output.push_str(&format!(r#"<button type="button" class="tree-row{}{}" {attribute}="{}"{placement} style="--depth:{}" draggable="{}" aria-pressed="{selected}" title="{title}">{chevron}<span class="tree-symbol">{}</span><span class="tree-label ellipsis">{}</span>{hint}</button>"#,
+        let expands = if children {
+            format!(r#" aria-expanded="{}""#, !collapsed)
+        } else {
+            String::new()
+        };
+        output.push_str(&format!(r#"<button type="button" class="tree-row{}{}" {attribute}="{}"{placement} data-widget-depth="{depth}" style="--depth:{}" draggable="{}" aria-pressed="{selected}"{expands} title="{title}">{chevron}<span class="tree-symbol">{}</span><span class="tree-label ellipsis">{}</span>{hint}</button>"#,
             if selected { " selected" } else { "" }, if component { " component-row" } else { "" }, h(id), depth.min(10), !rendered && original["removable"] == true, icon(if component { "component" } else { widget_icon(kind) }, 16), h(&caption)));
         if children && !collapsed {
             widget_rows(state, groups, id, depth + 1, rendered, output);

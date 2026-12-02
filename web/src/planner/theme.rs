@@ -47,6 +47,24 @@ fn saved<'a>(doc: &'a Document, label: &str) -> Option<&'a str> {
         .find_map(|line| line.strip_prefix(&prefix))
 }
 
+pub(super) fn wire_style(doc: &Document) -> String {
+    let defaults = PALETTES
+        .iter()
+        .find(|(name, _)| saved(doc, "Palette") == Some(*name))
+        .map_or(&PALETTES[0].1, |(_, colors)| colors);
+    let mut style = String::new();
+    for ((key, label), default) in COLORS.iter().zip(defaults) {
+        let value = saved(doc, label)
+            .filter(|value| hex(value))
+            .unwrap_or(default);
+        style.push_str(&format!("--theme-{key}:{value};"));
+    }
+    for (key, label) in [("heading", "Heading font"), ("body", "Body font")] {
+        let value = saved(doc, label).and_then(font).unwrap_or(FONTS[0].1);
+        style.push_str(&format!("--theme-{key}:{value};"));
+    }
+    style
+}
 fn set(doc: &mut Document, label: &str, value: &str) {
     let (start, end) = doc.ensure_section(TITLE);
     let prefix = format!("- {label}: ");
