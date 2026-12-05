@@ -1,10 +1,10 @@
 # Freeflow ↔ Dreamflow: Vergleichsbasis 1.0
 
-**Stand: 2026-12-03 · Bewerteter Funktionsstand: [8443a04](https://github.com/685/freeflow/commit/8443a04656e71a1a3d0ed1f8b44bd85043af0c4c)**
+**Stand: 2026-12-05 · Bewerteter Funktionsstand: [c19f00f](https://github.com/685/freeflow/commit/c19f00f3a70d8305a24f88a2e2ccf4865ba5b498)**
 
-**Arbeitsquote: 82 %** — 58,5 von 71 gleich gewichteten Punkten.
+**Arbeitsquote: 85 %** — 60,5 von 71 gleich gewichteten Punkten.
 
-51 erfüllt · 15 teilweise · 3 fehlend · 2 unverifiziert.
+54 erfüllt · 13 teilweise · 2 fehlend · 2 unverifiziert.
 
 Diese Zahl ist die nachvollziehbare Bewertung der folgenden öffentlichen Vergleichsliste. Sie ist keine Behauptung, dass exakt derselbe Anteil des gesamten Dreamflow-Produkts fertig ist. Eine vollständige Gegenprüfung in einer angemeldeten Dreamflow-Sitzung, identische Modellqualität, identisches Aussehen und verbleibender Zeitaufwand wurden nicht gemessen.
 
@@ -19,7 +19,7 @@ Die Basis umfasst Projektstart, Workspace, Agent, Planung, visuellen Editor, Vor
 | Fehlt | 0 | Für den beschriebenen integrierten Vorgang wurde im geprüften Quellcode keine Umsetzung gefunden. |
 | Unverifiziert | 0 | Code ist vorhanden, aber der entscheidende Geräte- oder Anbieterablauf ist nicht ausreichend belegt. Bis zur Abnahme gibt es keine Punkte. |
 
-Berechnung: `(51 × 1 + 15 × 0,5 + 3 × 0 + 2 × 0) / 71 × 100 = 82,39 %`, gerundet **82 %**.
+Berechnung: `(54 × 1 + 13 × 0,5 + 2 × 0 + 2 × 0) / 71 × 100 = 85,21 %`, gerundet **85 %**.
 
 „Erfüllt“ bezieht sich jeweils auf den beschriebenen Nutzervorgang. Bekannte Einschränkungen bleiben in der Zeile sichtbar. Eine Zeile mit Quellcodebeleg allein ist kein zusätzlicher erfolgreicher Browser-, Geräte- oder Anbieter-Test. Bei den unverifizierten Punkten zählt der vorhandene Code bis zur entscheidenden praktischen Abnahme mit null.
 
@@ -29,8 +29,8 @@ Alle Kriterien zählen gleich viel. Die Quote misst deshalb weder Aufwand noch w
 
 | Bereich | Erfüllt | Teilweise | Fehlt | Unverifiziert | Punkte | Quote |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Projektstart und Workspace | 5 | 1 | 1 | 0 | 5,5 / 7 | 78,6 % |
-| Agent und Screen Planner | 8 | 1 | 1 | 0 | 8,5 / 10 | 85,0 % |
+| Projektstart und Workspace | 6 | 0 | 1 | 0 | 6 / 7 | 85,7 % |
+| Agent und Screen Planner | 10 | 0 | 0 | 0 | 10 / 10 | 100,0 % |
 | Widget-Baum und Struktur | 6 | 2 | 0 | 0 | 7 / 8 | 87,5 % |
 | Eigenschaften und Modifiers | 4 | 3 | 0 | 0 | 5,5 / 7 | 78,6 % |
 | Assets und Theme | 6 | 0 | 1 | 0 | 6 / 7 | 85,7 % |
@@ -39,7 +39,7 @@ Alle Kriterien zählen gleich viel. Die Quote misst deshalb weder Aufwand noch w
 | Firebase und Supabase | 3 | 5 | 0 | 0 | 5,5 / 8 | 68,8 % |
 | Git und Änderungen | 4 | 0 | 0 | 0 | 4 / 4 | 100,0 % |
 | Export und Veröffentlichung | 4 | 1 | 0 | 2 | 4,5 / 7 | 64,3 % |
-| **Gesamt** | **51** | **15** | **3** | **2** | **58,5 / 71** | **82 %** |
+| **Gesamt** | **54** | **13** | **2** | **2** | **60,5 / 71** | **85 %** |
 
 ## Detailvergleich
 
@@ -51,7 +51,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 | --- | --- | --- | --- | --- |
 | P01 | Leeres Flutter-Projekt erstellen und wieder öffnen | **Erfüllt** | Blank-Projekt und Projektverwaltung sind vorhanden; lokale Toolchain statt Cloud-Sitzung. | [quickstart](https://docs.dreamflow.com/quickstart/)<br>[src/projects.rs](../src/projects.rs), [web/src/dialogs.rs](../web/src/dialogs.rs)<br>Tests: `src/tests.rs::legacy_project_metadata_and_settings_open_without_conversion` |
 | P02 | Neue App direkt aus Text- oder Bildprompt starten | **Erfüllt** | Der Projektstart akzeptiert eine Beschreibung oder ein Referenzbild und übergibt den Auftrag direkt an den konfigurierten Agenten. Beide Varianten wurden mit echten Flutter-Projekten und einem simulierten Modellanbieter geprüft. Ohne Anbieter bleibt der Auftrag im Composer. | [quickstart](https://docs.dreamflow.com/quickstart/)<br>[web/src/dialogs.rs](../web/src/dialogs.rs), [web/src/lib.rs](../web/src/lib.rs), [web/src/agent_panel.rs](../web/src/agent_panel.rs), [src/jobs.rs](../src/jobs.rs) |
-| P03 | Aus einer Auswahl ausgearbeiteter App-Vorlagen starten | **Teilweise** | Zwei Starter: Daymark und Blank. Keine vergleichbar breite Vorlagenauswahl belegt; Designqualität wird nicht als gleich bewertet. | [quickstart](https://docs.dreamflow.com/quickstart/)<br>[templates/catalog.json](../templates/catalog.json), [src/projects.rs](../src/projects.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
+| P03 | Aus einer Auswahl ausgearbeiteter App-Vorlagen starten | **Erfüllt** | Zur Auswahl stehen Daymark, Stockroom, Pocket ledger und Blank. Stockroom unterstützt Suche, niedrigen Bestand und Mengenänderungen. Pocket ledger erfasst Ausgaben, filtert Kategorien und berechnet Summen. Beide neuen Starter wurden im Browser erstellt und mit realen Flutter-Interaktionstests abgenommen. Ihre Beispieldaten leben in der laufenden App. | [quickstart](https://docs.dreamflow.com/quickstart/)<br>[templates/catalog.json](../templates/catalog.json), [templates/stockroom.dart](../templates/stockroom.dart), [templates/ledger.dart](../templates/ledger.dart), [src/projects.rs](../src/projects.rs) |
 | P04 | Zwischen Vorschau, Code und Split sowie Arbeitsbereichen wechseln | **Erfüllt** | Design-, Code-, Split- und Plan-Modus sowie Panel-Steuerung sind vorhanden. | [workspace](https://docs.dreamflow.com/workspace/), [content](https://docs.dreamflow.com/workspace/content-panel/)<br>[web/src/state.rs](../web/src/state.rs), [web/src/view.rs](../web/src/view.rs), [web/src/lib.rs](../web/src/lib.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
 | P05 | Gespeicherte Projektänderungen gemeinsam rückgängig machen und wiederholen | **Erfüllt** | Gruppierte Undo/Redo-Abläufe funktionieren. Laufendes Sitzungshistorium und dauerhafte Dateiversionen sind unterschiedliche Funktionen. | [workspace](https://docs.dreamflow.com/workspace/)<br>[src/edits.rs](../src/edits.rs), [web/src/saved_edits.rs](../web/src/saved_edits.rs)<br>Tests: `src/tests.rs::saved_multi_file_edits_replay_together_and_reject_external_changes_before_writing`; `src/tests.rs::saved_visual_edits_undo_redo_exact_source_and_branch_after_a_new_edit` |
 | P06 | Mit mehreren Personen gleichzeitig im selben Projektcode arbeiten | **Fehlt** | Die Content-Dokumentation nennt Echtzeit-Zusammenarbeit. In Freeflow gibt es keinen gemeinsamen Mehrbenutzerzustand oder entsprechende Oberfläche; Referenzablauf nicht angemeldet geprüft. | [content](https://docs.dreamflow.com/workspace/content-panel/)<br>[web/src/editor.rs](../web/src/editor.rs), [src/server.rs](../src/server.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
@@ -66,11 +66,11 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 | A03 | Ein Widget direkt per Prompt Edit aus Baum oder Vorschau ändern | **Erfüllt** | Prompt Edit aus dem Widget-Baum und per Rechtsklick in der laufenden Flutter-Vorschau geprüft. Revision und Dart-Analyse sichern den Edit der ausgewählten Dart-Datei ab. Der Modellanbieter wurde für die Abnahme simuliert. | [agent](https://docs.dreamflow.com/workspace/agent-panel/), [tree](https://docs.dreamflow.com/workspace/widget-tree/)<br>[src/agent.rs](../src/agent.rs), [templates/preview.dart.in](../templates/preview.dart.in), [web/src/agent_panel.rs](../web/src/agent_panel.rs), [web/src/preview_inspector.rs](../web/src/preview_inspector.rs) |
 | A04 | Projektweite und unterordnerspezifische Agent-Regeln laden | **Erfüllt** | AGENTS.md und weitere Formate, Verzeichnisscope und Regeln bei Dateitools sind vorhanden; Konfliktprioritäten sind nicht identisch zur Referenz. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/project_rules.rs](../src/project_rules.rs), [src/agent.rs](../src/agent.rs)<br>Tests: `src/tests.rs::project_rules_follow_file_scope_and_remain_visible_to_the_editor`; `src/tests.rs::project_rules_bound_unicode_excerpts_and_skip_non_text_files` |
 | A05 | Den Agenten App-, Build- und Fehlerlogs lesen lassen | **Erfüllt** | Projektbezogene Logs mit begrenzten Ausschnitten, Cursor und lesendem Ask-Zugriff sind vorhanden. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/jobs.rs](../src/jobs.rs), [src/agent.rs](../src/agent.rs), [src/mcp.rs](../src/mcp.rs)<br>Tests: `src/jobs.rs::app_logs_are_project_scoped_and_ignore_stale_preview_batches` |
-| A06 | Das gesamte Projekt auf den Zustand vor einer früheren Agent-Anfrage zurücksetzen | **Teilweise** | Agent-Checkpoints stellen ihre betroffenen Dateien bei passenden Revisionen wieder her. Spätere manuelle Änderungen werden nicht wie beim dokumentierten projektweiten Zurückspulen überschrieben. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/agent.rs](../src/agent.rs), [src/projects.rs](../src/projects.rs)<br>Tests: `src/tests.rs::project_batch_checks_all_revisions_before_applying_an_agent_edit` |
+| A06 | Das gesamte Projekt auf den Zustand vor einer früheren Agent-Anfrage zurücksetzen | **Erfüllt** | Vor Bearbeitungsanfragen speichert Freeflow reguläre Projektdateien und Assets bis 128 MiB. Die Wiederherstellung umfasst manuelle Änderungen und Änderungen aus anderen Unterhaltungen. Sie zeigt betroffene Dateien vorab, blockiert veraltete Freigaben und speichert einen Wiederherstellungspunkt. Git-Metadaten, lokale Schlüsseldateien und generierte Caches liegen außerhalb der Sicherung. Ältere Datei-Checkpoints bleiben verwendbar. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/projects/checkpoints.rs](../src/projects/checkpoints.rs), [src/agent.rs](../src/agent.rs), [web/src/agent_panel.rs](../web/src/agent_panel.rs)<br>Tests: `src/projects/checkpoints.rs::restores_binary_and_text_project_files_only_after_matching_review` |
 | A07 | Mehrere Agent-Threads behalten und zwischen ihnen navigieren | **Erfüllt** | Unterhaltungen werden pro Projekt gespeichert und lassen sich wechseln. Bestehenden Verlauf, neue Unterhaltung und erneutes Öffnen nach Browser-Neuladen praktisch geprüft. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/agent.rs](../src/agent.rs), [web/src/agent_panel.rs](../web/src/agent_panel.rs), [ui/index.html](../ui/index.html) |
 | A08 | Screens und Navigation vor der Generierung visuell planen und überarbeiten | **Erfüllt** | Der Projektstart kann zuerst einen Plan erzeugen. Das Board zeigt nach Theme gestaltete Screen-Entwürfe. Der Page Editor ändert Elemente, Reihenfolge und Ziele. Umbenannte Ziele werden in den Verbindungen übernommen. Der Agent las den bearbeiteten Markdown-Plan und die erzeugte Flutter-App lief im Browser. Die Modellantworten waren kontrollierte Testantworten. | [planner](https://docs.dreamflow.com/workspace/screen-planner/)<br>[web/src/dialogs.rs](../web/src/dialogs.rs), [web/src/planner.rs](../web/src/planner.rs), [web/src/planner/page.rs](../web/src/planner/page.rs), [web/src/planner/theme.rs](../web/src/planner/theme.rs) |
 | A09 | Das globale Design mit Presets und Typografie im Screen Planner vorab festlegen | **Erfüllt** | Paletten-Presets, eigene Farben und Schriften für Überschriften und Text mit Vorschau. Speichern im Plan und Übergabe der Theme-Werte an die Generierung im Browser geprüft. | [planner](https://docs.dreamflow.com/workspace/screen-planner/)<br>[web/src/planner.rs](../web/src/planner.rs), [web/src/planner/theme.rs](../web/src/planner/theme.rs) |
-| A10 | KI-Funktionen der erzeugten App über einen verwalteten Entwicklungsproxy ausprobieren | **Fehlt** | Die eigene Provider-Konfiguration betrifft den Workbench-Agenten. Kein entsprechender verwalteter Proxy für OpenAI-Aufrufe aus der erzeugten App. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/agent/provider.rs](../src/agent/provider.rs), [src/backends.rs](../src/backends.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
+| A10 | KI-Funktionen der erzeugten App über einen verwalteten Entwicklungsproxy ausprobieren | **Erfüllt** | Backends → App AI richtet einen Dart-Client für Text-Chat ein. Der lokale Entwicklungsproxy nutzt den konfigurierten Agent-Anbieter und hält dessen Schlüssel serverseitig. Zugriff ist an die laufende Web-Vorschau gebunden. Eine echte Flutter-App erhielt die Antwort eines kontrollierten Testanbieters. Exportierte Builds brauchen einen eigenen App-Backend-Zugang für KI. | [agent](https://docs.dreamflow.com/workspace/agent-panel/)<br>[src/app_ai.rs](../src/app_ai.rs), [src/preview.rs](../src/preview.rs), [src/agent/provider.rs](../src/agent/provider.rs), [web/src/app_ai.rs](../web/src/app_ai.rs), [templates/freeflow_ai.dart](../templates/freeflow_ai.dart) |
 
 ### Widget-Baum und Struktur
 
@@ -168,8 +168,11 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 
 ## Was bereits geprüft wurde — und was nicht
 
-- Quellcode- und Browserprüfung am 2026-12-03. Vorschauaufnahmen, Workspace-Tastatur und Screen Planner abgenommen.
-- Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 70 erfolgreiche Rust-Tests und den WASM-Build. [GitHub-Prüfungen](https://github.com/685/freeflow/actions/workflows/check.yml)
+- Quellcode- und Laufzeitprüfung am 2026-12-05. Projektweite Checkpoints, der lokale Entwicklungsproxy und zwei Flutter-Starter abgenommen.
+- Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 71 erfolgreiche Rust-Tests und den WASM-Build. [GitHub-Prüfungen](https://github.com/685/freeflow/actions/workflows/check.yml)
+- Der Browser stellte vor einer Agent-Anfrage gesicherte Dart-Dateien, manuelle Änderungen während der Anfrage und ein binäres Asset über zwei Unterhaltungen hinweg wieder her. Eine Änderung nach der Freigabe wurde erkannt. Der neuere Zustand ließ sich nach dem Neuladen über den Wiederherstellungspunkt zurückholen. Ein bestehender Datei-Checkpoint blieb verwendbar.
+- Eine echte Flutter-Web-Debugvorschau erhielt eine Textantwort über den lokalen Rust-Proxy. Der Testanbieter prüfte den serverseitigen Schlüssel und das konfigurierte Modell. Fremde Browser-Ursprünge, falsche Zugangstoken, Modellüberschreibungen und Anfragen nach dem Stoppen der Vorschau wurden abgewiesen. Ein realer Flutter-Web-Export enthielt keinen Vorschau-Endpunkt oder Zugangsschlüssel.
+- Stockroom und Pocket ledger wurden über den Projektstart erstellt. Flutter-Tests prüften Bestandsänderungen, Suche, Filter und neue Artikel bei Telefonbreite sowie Eingabe, Kategorien, Summe und Rückgängig in der Ausgaben-App bei Tabletbreite.
 - Chromium bei doppelter Pixeldichte und Flutter 3.38.10 lieferten die vollständige PNG-Aufnahme und einen pixelgenauen Widget-Ausschnitt. Der Test wählte eine bestimmte wiederholte Instanz und erfasste aus der laufenden Vorschau ein Text-Widget. Der Testanbieter erhielt das Bild und den passenden Quellkontext. Bei später bearbeiteter Dart-Datei wurde der Kontext als veraltet markiert.
 - Im Browser wurden Panelwechsel, Ziehen und Zurücksetzen der Breiten, Split-Ansicht, Befehlssuche, Vorwärts- und Rückwärtsnavigation, Prompt Edit, Widget-Geschwister und das Speichern des Erscheinungsbildes geprüft. Die Inspect-Taste funktionierte auch bei Fokus in Flutter. Die Panels ließen sich bei 390 px auf- und zuklappen.
 - Aus einem Textprompt entstand ein Plan mit verbundenen Seiten. Der Page Editor fügte Suche hinzu, ordnete sie vor der Liste ein und aktualisierte das Navigationsziel nach der Umbenennung. Theme und Layout wurden sichtbar aktualisiert und im Markdown gespeichert. Andere Markdown-Abschnitte, Notizen und CRLF blieben erhalten. Ein kontrollierter Testanbieter las den Plan und erzeugte die Dart-App. Die echte Flutter-Webvorschau zeigte ihr Ergebnis.
@@ -193,7 +196,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 - Widget-Bibliothek: 674 Framework-Konstruktoren, Projekt- und Paket-Widgets, benannte Konstruktoren, Dart-Prüfung, Imports, genaue Undo/Redo-Wiederherstellung, veraltete Revisionen, MCP-Einfügen und lesender Agent-Zugriff geprüft.
 - Hot reload: laufende Route, Zähler und Texteingabe bleiben erhalten; Hot restart setzt Zustand zurück; Fehler und Wiederherstellung wurden in einer realen Flutter-Web-App geprüft.
 - Vorhandene Assets-, Theme-, Clipboard-, Komponenten-, Telefonvorschau- und Agent-Kontext-Prüfungen ergänzen die Quellcode- und Rust-Testbelege.
-- REA bestätigte Screenshot Mode, Add to Agent, den Page Editor sowie die dokumentierten Panel- und Baumaktionen auf den öffentlichen Seiten unter Ubuntu/WSL.
+- REA bestätigte Restore Checkpoint, Project-Wide Revert, OpenAI Integration und Start from a Template auf den öffentlichen Dreamflow-Seiten unter Ubuntu/WSL.
 - Offen sind die iOS-Geräteabnahme, der signierte iOS-Export und die Annahme von Play- und App-Store-Builds. Die macOS-Prüfung auf GitHub deckt den Rust- und WASM-Build ab.
 - Die bestehenden Hosting- und Store-Tests verwenden simulierte Anbieter. Für diese Abnahme wurden keine Veröffentlichungen oder Cloud-Projekte erstellt.
 
@@ -207,7 +210,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 ## Nächste Abnahmeschritte
 
 - **V02, V05** — Visuelle Editoren für weitere Dart-Typen, Positionsparameter und frei definierte Objektschemata ausbauen. Berechnete und verschachtelte Werte in realen Flutter-Dateien abnehmen.
-- **P06, A06, A10** — Gemeinsame Code-Bearbeitung, projektweite Checkpoints und einen Entwicklungsproxy für KI-Funktionen der erzeugten Apps ausbauen.
+- **P06, D06, W03** — Gemeinsame Code-Bearbeitung, Erkennung frei organisierter Theme-Dateien und Komponenten aus Dart-Funktionen und Variablen umsetzen.
 - **B02, B03, B04, B05, B08** — Eigene OAuth-Verbindungen und Cloud-Projekterstellung ergänzen. Firebase-Deployments, integrierten Supabase-Client und Edge Functions in autorisierten Cloud-Testprojekten abnehmen.
 - **R07, S04, S05** — iOS-Gerätelauf, signierte IPA und echte Store-Annahmen mit Xcode und autorisierten Testprojekten prüfen.
 

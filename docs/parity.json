@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "baselineVersion": "1.0",
-  "date": "2026-12-03",
-  "evaluatedCodeCommit": "8443a04656e71a1a3d0ed1f8b44bd85043af0c4c",
+  "date": "2026-12-05",
+  "evaluatedCodeCommit": "c19f00f3a70d8305a24f88a2e2ccf4865ba5b498",
   "target": "Öffentlich dokumentierte Dreamflow-Funktionen",
   "method": {
     "unit": "Ein Abnahmepunkt pro aufgeführtem Nutzervorgang; alle Punkte gleich gewichtet.",
@@ -40,10 +40,13 @@
     "prepublish": "https://docs.dreamflow.com/publish/pre-checks-before-publishing/"
   },
   "verification": {
-    "review": "Quellcode- und Browserprüfung am 2026-12-03. Vorschauaufnahmen, Workspace-Tastatur und Screen Planner abgenommen.",
+    "review": "Quellcode- und Laufzeitprüfung am 2026-12-05. Projektweite Checkpoints, der lokale Entwicklungsproxy und zwei Flutter-Starter abgenommen.",
     "ci": "https://github.com/685/freeflow/actions/workflows/check.yml",
-    "ciScope": "Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 70 erfolgreiche Rust-Tests und den WASM-Build.",
+    "ciScope": "Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 71 erfolgreiche Rust-Tests und den WASM-Build.",
     "existingRuntimeEvidence": [
+      "Der Browser stellte vor einer Agent-Anfrage gesicherte Dart-Dateien, manuelle Änderungen während der Anfrage und ein binäres Asset über zwei Unterhaltungen hinweg wieder her. Eine Änderung nach der Freigabe wurde erkannt. Der neuere Zustand ließ sich nach dem Neuladen über den Wiederherstellungspunkt zurückholen. Ein bestehender Datei-Checkpoint blieb verwendbar.",
+      "Eine echte Flutter-Web-Debugvorschau erhielt eine Textantwort über den lokalen Rust-Proxy. Der Testanbieter prüfte den serverseitigen Schlüssel und das konfigurierte Modell. Fremde Browser-Ursprünge, falsche Zugangstoken, Modellüberschreibungen und Anfragen nach dem Stoppen der Vorschau wurden abgewiesen. Ein realer Flutter-Web-Export enthielt keinen Vorschau-Endpunkt oder Zugangsschlüssel.",
+      "Stockroom und Pocket ledger wurden über den Projektstart erstellt. Flutter-Tests prüften Bestandsänderungen, Suche, Filter und neue Artikel bei Telefonbreite sowie Eingabe, Kategorien, Summe und Rückgängig in der Ausgaben-App bei Tabletbreite.",
       "Chromium bei doppelter Pixeldichte und Flutter 3.38.10 lieferten die vollständige PNG-Aufnahme und einen pixelgenauen Widget-Ausschnitt. Der Test wählte eine bestimmte wiederholte Instanz und erfasste aus der laufenden Vorschau ein Text-Widget. Der Testanbieter erhielt das Bild und den passenden Quellkontext. Bei später bearbeiteter Dart-Datei wurde der Kontext als veraltet markiert.",
       "Im Browser wurden Panelwechsel, Ziehen und Zurücksetzen der Breiten, Split-Ansicht, Befehlssuche, Vorwärts- und Rückwärtsnavigation, Prompt Edit, Widget-Geschwister und das Speichern des Erscheinungsbildes geprüft. Die Inspect-Taste funktionierte auch bei Fokus in Flutter. Die Panels ließen sich bei 390 px auf- und zuklappen.",
       "Aus einem Textprompt entstand ein Plan mit verbundenen Seiten. Der Page Editor fügte Suche hinzu, ordnete sie vor der Liste ein und aktualisierte das Navigationsziel nach der Umbenennung. Theme und Layout wurden sichtbar aktualisiert und im Markdown gespeichert. Andere Markdown-Abschnitte, Notizen und CRLF blieben erhalten. Ein kontrollierter Testanbieter las den Plan und erzeugte die Dart-App. Die echte Flutter-Webvorschau zeigte ihr Ergebnis.",
@@ -70,7 +73,7 @@
     ],
     "rea": {
       "environment": "Ubuntu unter WSL, installiertes Reverse Engineer Anything",
-      "scope": "Gerenderte öffentliche Dokumentation zu Agent, Workspace, Screen Planner und Projektstart.",
+      "scope": "Gerenderte öffentliche Dokumentation zu Agent-Checkpoints, KI-Funktionen der erzeugten Apps und Projektvorlagen.",
       "observedSections": {
         "workspace": ["Keyboard Shortcuts", "Panel Layout", "Select Next Sibling"],
         "quickstart": ["Start from a Template"],
@@ -82,7 +85,7 @@
         "git": ["Source Control", "Commit Message"],
         "prepublish": ["Launcher Icon", "Adaptive Icons"]
       },
-      "summary": "REA bestätigte Screenshot Mode, Add to Agent, den Page Editor sowie die dokumentierten Panel- und Baumaktionen auf den öffentlichen Seiten unter Ubuntu/WSL."
+      "summary": "REA bestätigte Restore Checkpoint, Project-Wide Revert, OpenAI Integration und Start from a Template auf den öffentlichen Dreamflow-Seiten unter Ubuntu/WSL."
     }
   },
   "excluded": [
@@ -97,7 +100,7 @@
       "criteria": [
         { "id": "P01", "criterion": "Leeres Flutter-Projekt erstellen und wieder öffnen", "status": "implemented", "sources": ["quickstart"], "code": ["src/projects.rs", "web/src/dialogs.rs"], "checks": ["src/tests.rs::legacy_project_metadata_and_settings_open_without_conversion"], "note": "Blank-Projekt und Projektverwaltung sind vorhanden; lokale Toolchain statt Cloud-Sitzung." },
         { "id": "P02", "criterion": "Neue App direkt aus Text- oder Bildprompt starten", "status": "implemented", "sources": ["quickstart"], "code": ["web/src/dialogs.rs", "web/src/lib.rs", "web/src/agent_panel.rs", "src/jobs.rs"], "checks": [], "note": "Der Projektstart akzeptiert eine Beschreibung oder ein Referenzbild und übergibt den Auftrag direkt an den konfigurierten Agenten. Beide Varianten wurden mit echten Flutter-Projekten und einem simulierten Modellanbieter geprüft. Ohne Anbieter bleibt der Auftrag im Composer." },
-        { "id": "P03", "criterion": "Aus einer Auswahl ausgearbeiteter App-Vorlagen starten", "status": "partial", "sources": ["quickstart"], "code": ["templates/catalog.json", "src/projects.rs"], "checks": [], "note": "Zwei Starter: Daymark und Blank. Keine vergleichbar breite Vorlagenauswahl belegt; Designqualität wird nicht als gleich bewertet." },
+        { "id": "P03", "criterion": "Aus einer Auswahl ausgearbeiteter App-Vorlagen starten", "status": "implemented", "sources": ["quickstart"], "code": ["templates/catalog.json", "templates/stockroom.dart", "templates/ledger.dart", "src/projects.rs"], "checks": [], "note": "Zur Auswahl stehen Daymark, Stockroom, Pocket ledger und Blank. Stockroom unterstützt Suche, niedrigen Bestand und Mengenänderungen. Pocket ledger erfasst Ausgaben, filtert Kategorien und berechnet Summen. Beide neuen Starter wurden im Browser erstellt und mit realen Flutter-Interaktionstests abgenommen. Ihre Beispieldaten leben in der laufenden App." },
         { "id": "P04", "criterion": "Zwischen Vorschau, Code und Split sowie Arbeitsbereichen wechseln", "status": "implemented", "sources": ["workspace", "content"], "code": ["web/src/state.rs", "web/src/view.rs", "web/src/lib.rs"], "checks": [], "note": "Design-, Code-, Split- und Plan-Modus sowie Panel-Steuerung sind vorhanden." },
         { "id": "P05", "criterion": "Gespeicherte Projektänderungen gemeinsam rückgängig machen und wiederholen", "status": "implemented", "sources": ["workspace"], "code": ["src/edits.rs", "web/src/saved_edits.rs"], "checks": ["src/tests.rs::saved_multi_file_edits_replay_together_and_reject_external_changes_before_writing", "src/tests.rs::saved_visual_edits_undo_redo_exact_source_and_branch_after_a_new_edit"], "note": "Gruppierte Undo/Redo-Abläufe funktionieren. Laufendes Sitzungshistorium und dauerhafte Dateiversionen sind unterschiedliche Funktionen." },
         { "id": "P06", "criterion": "Mit mehreren Personen gleichzeitig im selben Projektcode arbeiten", "status": "missing", "sources": ["content"], "code": ["web/src/editor.rs", "src/server.rs"], "checks": [], "note": "Die Content-Dokumentation nennt Echtzeit-Zusammenarbeit. In Freeflow gibt es keinen gemeinsamen Mehrbenutzerzustand oder entsprechende Oberfläche; Referenzablauf nicht angemeldet geprüft." },
@@ -112,11 +115,11 @@
         { "id": "A03", "criterion": "Ein Widget direkt per Prompt Edit aus Baum oder Vorschau ändern", "status": "implemented", "sources": ["agent", "tree"], "code": ["src/agent.rs", "templates/preview.dart.in", "web/src/agent_panel.rs", "web/src/preview_inspector.rs"], "checks": [], "note": "Prompt Edit aus dem Widget-Baum und per Rechtsklick in der laufenden Flutter-Vorschau geprüft. Revision und Dart-Analyse sichern den Edit der ausgewählten Dart-Datei ab. Der Modellanbieter wurde für die Abnahme simuliert." },
         { "id": "A04", "criterion": "Projektweite und unterordnerspezifische Agent-Regeln laden", "status": "implemented", "sources": ["agent"], "code": ["src/project_rules.rs", "src/agent.rs"], "checks": ["src/tests.rs::project_rules_follow_file_scope_and_remain_visible_to_the_editor", "src/tests.rs::project_rules_bound_unicode_excerpts_and_skip_non_text_files"], "note": "AGENTS.md und weitere Formate, Verzeichnisscope und Regeln bei Dateitools sind vorhanden; Konfliktprioritäten sind nicht identisch zur Referenz." },
         { "id": "A05", "criterion": "Den Agenten App-, Build- und Fehlerlogs lesen lassen", "status": "implemented", "sources": ["agent"], "code": ["src/jobs.rs", "src/agent.rs", "src/mcp.rs"], "checks": ["src/jobs.rs::app_logs_are_project_scoped_and_ignore_stale_preview_batches"], "note": "Projektbezogene Logs mit begrenzten Ausschnitten, Cursor und lesendem Ask-Zugriff sind vorhanden." },
-        { "id": "A06", "criterion": "Das gesamte Projekt auf den Zustand vor einer früheren Agent-Anfrage zurücksetzen", "status": "partial", "sources": ["agent"], "code": ["src/agent.rs", "src/projects.rs"], "checks": ["src/tests.rs::project_batch_checks_all_revisions_before_applying_an_agent_edit"], "note": "Agent-Checkpoints stellen ihre betroffenen Dateien bei passenden Revisionen wieder her. Spätere manuelle Änderungen werden nicht wie beim dokumentierten projektweiten Zurückspulen überschrieben." },
+        { "id": "A06", "criterion": "Das gesamte Projekt auf den Zustand vor einer früheren Agent-Anfrage zurücksetzen", "status": "implemented", "sources": ["agent"], "code": ["src/projects/checkpoints.rs", "src/agent.rs", "web/src/agent_panel.rs"], "checks": ["src/projects/checkpoints.rs::restores_binary_and_text_project_files_only_after_matching_review"], "note": "Vor Bearbeitungsanfragen speichert Freeflow reguläre Projektdateien und Assets bis 128 MiB. Die Wiederherstellung umfasst manuelle Änderungen und Änderungen aus anderen Unterhaltungen. Sie zeigt betroffene Dateien vorab, blockiert veraltete Freigaben und speichert einen Wiederherstellungspunkt. Git-Metadaten, lokale Schlüsseldateien und generierte Caches liegen außerhalb der Sicherung. Ältere Datei-Checkpoints bleiben verwendbar." },
         { "id": "A07", "criterion": "Mehrere Agent-Threads behalten und zwischen ihnen navigieren", "status": "implemented", "sources": ["agent"], "code": ["src/agent.rs", "web/src/agent_panel.rs", "ui/index.html"], "checks": [], "note": "Unterhaltungen werden pro Projekt gespeichert und lassen sich wechseln. Bestehenden Verlauf, neue Unterhaltung und erneutes Öffnen nach Browser-Neuladen praktisch geprüft." },
         { "id": "A08", "criterion": "Screens und Navigation vor der Generierung visuell planen und überarbeiten", "status": "implemented", "sources": ["planner"], "code": ["web/src/dialogs.rs", "web/src/planner.rs", "web/src/planner/page.rs", "web/src/planner/theme.rs"], "checks": [], "note": "Der Projektstart kann zuerst einen Plan erzeugen. Das Board zeigt nach Theme gestaltete Screen-Entwürfe. Der Page Editor ändert Elemente, Reihenfolge und Ziele. Umbenannte Ziele werden in den Verbindungen übernommen. Der Agent las den bearbeiteten Markdown-Plan und die erzeugte Flutter-App lief im Browser. Die Modellantworten waren kontrollierte Testantworten." },
         { "id": "A09", "criterion": "Das globale Design mit Presets und Typografie im Screen Planner vorab festlegen", "status": "implemented", "sources": ["planner"], "code": ["web/src/planner.rs", "web/src/planner/theme.rs"], "checks": [], "note": "Paletten-Presets, eigene Farben und Schriften für Überschriften und Text mit Vorschau. Speichern im Plan und Übergabe der Theme-Werte an die Generierung im Browser geprüft." },
-        { "id": "A10", "criterion": "KI-Funktionen der erzeugten App über einen verwalteten Entwicklungsproxy ausprobieren", "status": "missing", "sources": ["agent"], "code": ["src/agent/provider.rs", "src/backends.rs"], "checks": [], "note": "Die eigene Provider-Konfiguration betrifft den Workbench-Agenten. Kein entsprechender verwalteter Proxy für OpenAI-Aufrufe aus der erzeugten App." }
+        { "id": "A10", "criterion": "KI-Funktionen der erzeugten App über einen verwalteten Entwicklungsproxy ausprobieren", "status": "implemented", "sources": ["agent"], "code": ["src/app_ai.rs", "src/preview.rs", "src/agent/provider.rs", "web/src/app_ai.rs", "templates/freeflow_ai.dart"], "checks": [], "note": "Backends → App AI richtet einen Dart-Client für Text-Chat ein. Der lokale Entwicklungsproxy nutzt den konfigurierten Agent-Anbieter und hält dessen Schlüssel serverseitig. Zugriff ist an die laufende Web-Vorschau gebunden. Eine echte Flutter-App erhielt die Antwort eines kontrollierten Testanbieters. Exportierte Builds brauchen einen eigenen App-Backend-Zugang für KI." }
       ]
     },
     {
@@ -216,7 +219,7 @@
   ],
   "nextAcceptanceWork": [
     { "ids": ["V02", "V05"], "action": "Visuelle Editoren für weitere Dart-Typen, Positionsparameter und frei definierte Objektschemata ausbauen. Berechnete und verschachtelte Werte in realen Flutter-Dateien abnehmen." },
-    { "ids": ["P06", "A06", "A10"], "action": "Gemeinsame Code-Bearbeitung, projektweite Checkpoints und einen Entwicklungsproxy für KI-Funktionen der erzeugten Apps ausbauen." },
+    { "ids": ["P06", "D06", "W03"], "action": "Gemeinsame Code-Bearbeitung, Erkennung frei organisierter Theme-Dateien und Komponenten aus Dart-Funktionen und Variablen umsetzen." },
     { "ids": ["B02", "B03", "B04", "B05", "B08"], "action": "Eigene OAuth-Verbindungen und Cloud-Projekterstellung ergänzen. Firebase-Deployments, integrierten Supabase-Client und Edge Functions in autorisierten Cloud-Testprojekten abnehmen." },
     { "ids": ["R07", "S04", "S05"], "action": "iOS-Gerätelauf, signierte IPA und echte Store-Annahmen mit Xcode und autorisierten Testprojekten prüfen." }
   ]
