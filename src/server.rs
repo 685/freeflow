@@ -1,5 +1,5 @@
 use crate::{
-    agent, backends, deploy, design_values, devices,
+    agent, app_ai, backends, deploy, design_values, devices,
     files::{self, Problem, Result, Session},
     flutter::Flutter,
     git, inspector,
@@ -341,11 +341,18 @@ async fn dispatch(State(state): State<Arc<Workbench>>, request: Request) -> Resu
     let uri = request.uri();
     let path = uri.path();
     if get_header(headers, "host") != Some(&state.host)
-        || get_header(headers, "origin").is_some_and(|origin| origin != state.origin)
-        || get_header(headers, "sec-fetch-site") == Some("cross-site")
         || uri.scheme().is_some()
         || !path.starts_with('/')
         || path.starts_with("//")
+    {
+        return Err(Problem::new(403, "Use the local Freeflow address."));
+    }
+    if let Some(id) = path.strip_prefix(app_ai::ROUTE) {
+        let id = id.to_owned();
+        return app_ai::request(&state.jobs, &id, request).await;
+    }
+    if get_header(headers, "origin").is_some_and(|origin| origin != state.origin)
+        || get_header(headers, "sec-fetch-site") == Some("cross-site")
     {
         return Err(Problem::new(403, "Use the local Freeflow address."));
     }
@@ -587,6 +594,7 @@ async fn project_route(
             "jobs" => json!(jobs.list(&project.id)),
             "artifacts" => json!(jobs.artifacts(&project)?),
             "backends" => backends::state(projects, &project)?,
+            "app-ai" => app_ai::state(projects, &project)?,
             "firebase" => crate::firebase::state(projects, &project)?,
             "supabase" => crate::supabase::state(projects, &project)?,
             "signing" => signing::status(projects, &project),
@@ -821,6 +829,15 @@ async fn project_route(
             "backends" => (
                 202,
                 jobs.integrate(project, required(&input, "provider")?, &input["config"])?,
+            ),
+            "app-ai" => (
+                202,
+                jobs.configure_app_ai(
+                    project,
+                    input["enabled"]
+                        .as_bool()
+                        .ok_or_else(|| Problem::new(400, "Choose whether to enable App AI."))?,
+                )?,
             ),
             "signing" => (202, jobs.sign_android(project, input)?),
             "asset" if input["action"] == "delete" => (

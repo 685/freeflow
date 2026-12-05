@@ -1,4 +1,5 @@
 mod agent;
+mod app_ai;
 mod archive;
 mod backends;
 mod components;

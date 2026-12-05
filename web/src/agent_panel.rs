@@ -198,11 +198,19 @@ fn message(user: bool, text: &str, attachment: Option<&str>) -> String {
 }
 
 fn checkpoint_action(checkpoint: &Value) -> String {
-    let paths = items(&checkpoint["paths"])
-        .iter()
-        .map(|path| h(string(path)))
-        .collect::<Vec<_>>()
-        .join(", ");
+    let paths = if checkpoint["recovery"] == true {
+        let time = string(&checkpoint["createdAt"]);
+        let timestamp = time.get(..16).unwrap_or(time).replace('T', " ");
+        format!("Recovery checkpoint · {} UTC", h(&timestamp))
+    } else if checkpoint["project"] == true {
+        "Project before this request".into()
+    } else {
+        items(&checkpoint["paths"])
+            .iter()
+            .map(|path| h(string(path)))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     let button = if checkpoint["reverted"] == true {
         "<small>Checkpoint restored</small>".into()
     } else {
@@ -299,7 +307,7 @@ pub fn close() {
     dom::attr(&id("mobile-inspector"), "aria-pressed", "false");
 }
 
-async fn settings(project: String) -> Result {
+pub(crate) async fn settings(project: String) -> Result {
     let (provider, rules, path, generation) = state::read(|state| {
         (
             state.agent["provider"].clone(),
@@ -639,38 +647,130 @@ pub async fn poll(project: &str) -> Result {
     Ok(())
 }
 
-async fn small_action(action: &str, mut input: Value) -> Result {
-    let project = crate::project_id()?;
-    if state::read(busy) {
-        return Ok(());
-    }
-    if action == "undo" && drafted(&project) {
-        return Err(Error::new(
-            "Save the project’s code drafts before restoring a checkpoint.",
-        ));
-    }
+async fn run_action(project: &str, action: &str, mut input: Value) -> Result<Value> {
+    let generation = state::read(|state| state.generation);
     state::change(|state| {
         state.agent_posting = true;
         render(state);
     });
     let result = async {
         input["action"] = json!(action);
-        let job = project_post(&project, "agent", input).await?;
-        crate::wait_job(job).await?;
-        if action == "undo" {
-            crate::saved_edits::refresh(&project).await?;
-            update_source(&project).await?;
-        }
-        refresh(&project).await
+        let job = project_post(project, "agent", input).await?;
+        crate::wait_job(job).await
     }
     .await;
     state::change(|state| {
-        if state.project_id() == project {
+        if state.generation == generation {
             state.agent_posting = false;
             render(state);
         }
     });
     result
+}
+
+async fn small_action(action: &str, input: Value) -> Result {
+    let project = crate::project_id()?;
+    if !state::read(busy) {
+        run_action(&project, action, input).await?;
+        refresh(&project).await?;
+    }
+    Ok(())
+}
+
+async fn review_checkpoint(checkpoint: String) -> Result {
+    let project = crate::project_id()?;
+    if state::read(busy) {
+        return Ok(());
+    }
+    if drafted(&project) {
+        return Err(Error::new(
+            "Save the project’s code drafts before restoring a checkpoint.",
+        ));
+    }
+    let generation = state::read(|state| state.generation);
+    let version = dialogs::version();
+    let plan = run_action(&project, "review-restore", json!({"checkpoint":checkpoint})).await?;
+    if !state::read(|state| state.generation == generation) || dialogs::version() != version {
+        return Ok(());
+    }
+    let files = items(&plan["files"]);
+    if files.is_empty() {
+        toast("The project already matches this checkpoint.", false);
+        return Ok(());
+    }
+    let list = files
+        .iter()
+        .map(|file| {
+            let label = match string(&file["action"]) {
+                "remove" => "Remove",
+                "add" => "Bring back",
+                _ => "Replace",
+            };
+            format!(
+                r#"<li><span>{label}</span><code>{}</code></li>"#,
+                h(string(&file["path"]))
+            )
+        })
+        .collect::<String>();
+    let title = if plan["project"] == true {
+        "Restore project checkpoint"
+    } else {
+        "Restore file checkpoint"
+    };
+    let details = if plan["project"] == true {
+        "Review the changes to your saved project files. A recovery checkpoint saves the current state."
+    } else {
+        "Review the files changed by this Agent request."
+    };
+    let body = format!(
+        r#"<div class="dialog-help">{} {}</div><ul class="checkpoint-files">{list}</ul>"#,
+        files.len(),
+        if files.len() == 1 {
+            "file will change"
+        } else {
+            "files will change"
+        }
+    );
+    dialogs::open(
+        View::AgentCheckpoint {
+            project,
+            generation,
+            checkpoint,
+            revision: string(&plan["revision"]).to_owned(),
+        },
+        title,
+        details,
+        dialogs::form(&body, &dialogs::submit("Restore checkpoint")),
+    );
+    Ok(())
+}
+
+pub async fn restore_checkpoint(
+    project: &str,
+    generation: u64,
+    checkpoint: &str,
+    revision: &str,
+    version: u64,
+) -> Result {
+    if !state::read(|state| state.generation == generation && !busy(state)) || drafted(project) {
+        return Err(Error::new(
+            "Finish the current task and save any drafts before restoring.",
+        ));
+    }
+    let result = run_action(
+        project,
+        "undo",
+        json!({"checkpoint":checkpoint,"revision":revision}),
+    )
+    .await?;
+    if state::read(|state| state.generation == generation) {
+        crate::saved_edits::refresh(project).await?;
+        crate::saved_edits::sync_files(project, generation, &result).await?;
+        refresh(project).await?;
+        dialogs::close_current(version);
+        toast("Checkpoint restored", false);
+    }
+    Ok(())
 }
 
 pub fn reset_inputs() {
@@ -741,7 +841,7 @@ pub fn initialize() {
             }
             Some("undo") => {
                 if let Some(checkpoint) = button.get_attribute("data-checkpoint") {
-                    dom::spawn(small_action("undo", json!({"checkpoint":checkpoint})));
+                    dom::spawn(review_checkpoint(checkpoint));
                 }
             }
             _ => {}

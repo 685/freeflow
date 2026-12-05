@@ -12,6 +12,17 @@ pub struct ChangedFile {
     pub mode: u32,
 }
 
+impl ChangedFile {
+    pub fn reversed(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            before: self.after.clone(),
+            after: self.before.clone(),
+            mode: self.mode,
+        }
+    }
+}
+
 pub struct Change {
     sequence: u64,
     pub files: Vec<ChangedFile>,

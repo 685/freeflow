@@ -1,4 +1,5 @@
 mod agent_panel;
+mod app_ai;
 mod asset_panel;
 mod backend_client;
 mod component_panel;

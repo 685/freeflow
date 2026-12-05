@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, net::IpAddr, path::Path, time::Duration};
 const MAX_RESPONSE: usize = 2 * 1024 * 1024;
 const LOCAL_BASE: &str = "http://127.0.0.1:11434/v1";
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Provider {
     base_url: String,
@@ -86,15 +86,70 @@ impl Provider {
         tools: &[Value],
         progress: &Value,
     ) -> Result<Completion> {
+        let response = self
+            .request(
+                client,
+                json!({
+                    "model": self.model, "messages": messages, "tools": tools, "stream": true,
+                }),
+            )
+            .await?;
+        let streaming = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|header| header.to_str().ok())
+            .is_some_and(|header| header.contains("text/event-stream"));
+        if streaming {
+            read_stream(response, job, progress).await
+        } else {
+            let data = read_json(response).await?;
+            let mut result = Completion::default();
+            result.append(&data["choices"][0]["message"])?;
+            result.finish(&data["choices"][0]["finish_reason"])?;
+            Ok(result)
+        }
+    }
+
+    pub async fn preview_chat(
+        &self,
+        client: &reqwest::Client,
+        messages: Vec<Value>,
+    ) -> Result<Value> {
+        let mut input = json!({"model":self.model,"messages":messages,"stream":false});
+        let official =
+            Url::parse(&self.base_url).is_ok_and(|url| url.host_str() == Some("api.openai.com"));
+        input[if official {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        }] = json!(1024);
+        let completion = read_json(self.request(client, input).await?).await?;
+        let choice = &completion["choices"][0];
+        let message = choice["message"]["content"]
+            .as_str()
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(|| {
+                Problem::new(502, "The AI provider returned no text for this request.")
+            })?;
+        let finish = match choice["finish_reason"].as_str() {
+            Some("length") => "length",
+            Some("content_filter") => "content_filter",
+            _ => "stop",
+        };
+        Ok(json!({
+            "object":"chat.completion","model":self.model,
+            "choices":[{"index":0,"message":{"role":"assistant","content":message},"finish_reason":finish}]
+        }))
+    }
+
+    async fn request(&self, client: &reqwest::Client, body: Value) -> Result<Response> {
         let endpoint = endpoint(&self.base_url)?;
         let endpoint = if endpoint.ends_with("/chat/completions") {
             endpoint
         } else {
             format!("{endpoint}/chat/completions")
         };
-        let mut request = client.post(endpoint).json(&json!({
-            "model": self.model, "messages": messages, "tools": tools, "stream": true,
-        }));
+        let mut request = client.post(endpoint).json(&body);
         if !self.api_key.is_empty() {
             request = request.bearer_auth(&self.api_key);
         }
@@ -114,20 +169,7 @@ impl Provider {
                 },
             ));
         }
-        let streaming = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|header| header.to_str().ok())
-            .is_some_and(|header| header.contains("text/event-stream"));
-        if streaming {
-            read_stream(response, job, progress).await
-        } else {
-            let data = read_json(response).await?;
-            let mut result = Completion::default();
-            result.append(&data["choices"][0]["message"])?;
-            result.finish(&data["choices"][0]["finish_reason"])?;
-            Ok(result)
-        }
+        Ok(response)
     }
 }
 

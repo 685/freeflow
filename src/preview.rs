@@ -1,5 +1,5 @@
 use crate::{
-    backends,
+    app_ai, backends,
     files::{self, Problem, Result},
     flutter::Sdk,
     inspector,
@@ -215,6 +215,26 @@ async fn debug(
     .map(str::to_owned)
     .to_vec();
     args.extend(backends::options(&jobs.projects.home, project)?);
+    let app_ai = if let Some(origin) = jobs.origin.as_deref() {
+        match app_ai::Grant::new(
+            jobs,
+            project,
+            format!("http://{address}"),
+            job.cancel.child_token(),
+        ) {
+            Ok(Some(grant)) => {
+                args.extend(grant.arguments(&job.app_ai_url(origin)));
+                Some(Arc::new(grant))
+            }
+            Ok(None) => None,
+            Err(error) => {
+                job.log(format!("App AI is unavailable. {}", error.message));
+                None
+            }
+        }
+    } else {
+        None
+    };
     if let Some((target, origin)) = target.zip(jobs.origin.as_deref()) {
         args.extend([
             format!("--target={target}"),
@@ -226,6 +246,7 @@ async fn debug(
     job.check()?;
     job.log("Starting a Flutter web preview.");
     let mut process = command.spawn(Some(&project.root), true)?;
+    job.set_app_ai(app_ai);
     let result = debug_session(
         jobs,
         job,
@@ -237,6 +258,7 @@ async fn debug(
         sdk.web_hot_reload(),
     )
     .await;
+    job.set_app_ai(None);
     process.stop().await;
     result
 }

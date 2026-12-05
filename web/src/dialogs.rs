@@ -48,6 +48,16 @@ pub(crate) enum View {
     AgentSettings {
         project: String,
     },
+    AgentCheckpoint {
+        project: String,
+        generation: u64,
+        checkpoint: String,
+        revision: String,
+    },
+    AppAi {
+        project: String,
+        ready: bool,
+    },
     SupabaseAdmin {
         panel: std::rc::Rc<crate::supabase_admin::Panel>,
     },
@@ -556,8 +566,30 @@ pub(crate) async fn copy(value: &str, description: &str) -> Result {
     Ok(())
 }
 
+pub(crate) fn backend_tabs(selected: &str) -> String {
+    let tabs = [
+        ("firebase", "Firebase", "database"),
+        ("supabase", "Supabase", "database"),
+        ("app-ai", "App AI", "spark"),
+    ]
+    .into_iter()
+    .map(|(key, label, icon)| {
+        button(
+            key,
+            label,
+            icon,
+            if selected == key { "active" } else { "soft" },
+        )
+    })
+    .collect::<String>();
+    format!(r#"<div class="dialog-tabs">{tabs}</div>"#)
+}
+
 pub async fn backends(selected: &str) -> Result {
     let project = project_id()?;
+    if selected == "app-ai" {
+        return crate::app_ai::open(project).await;
+    }
     let config = project_get(&project, "backends").await?;
     if !current(&project) {
         return Ok(());
@@ -567,21 +599,7 @@ pub async fn backends(selected: &str) -> Result {
     let name = if firebase { "Firebase" } else { "Supabase" };
     let enabled = provider["enabled"] == true;
     let local = firebase && !string(&provider["authEmulatorPort"]).is_empty();
-    let tabs = format!(
-        r#"<div class="dialog-tabs">{}{}</div>"#,
-        button(
-            "firebase",
-            "Firebase",
-            "database",
-            if firebase { "active" } else { "soft" }
-        ),
-        button(
-            "supabase",
-            "Supabase",
-            "database",
-            if firebase { "soft" } else { "active" }
-        )
-    );
+    let tabs = backend_tabs(selected);
     let mut content = if local {
         callout("Firebase is configured for local emulators.", false)
     } else if enabled {
@@ -1330,6 +1348,28 @@ async fn submit_view(view: View, version: u64, mut input: Value) -> Result {
         View::AgentSettings { project } if current(&project) => {
             crate::agent_panel::save_settings(&project, version, input).await?;
         }
+        View::AgentCheckpoint {
+            project,
+            generation,
+            checkpoint,
+            revision,
+        } if current_view(version) => {
+            crate::agent_panel::restore_checkpoint(
+                &project,
+                generation,
+                &checkpoint,
+                &revision,
+                version,
+            )
+            .await?;
+        }
+        View::AppAi { project, ready } if current(&project) => {
+            if ready {
+                crate::app_ai::prepare(version, &input).await?;
+            } else {
+                crate::app_ai::configure(project, version, true).await?;
+            }
+        }
         View::Theme { project, config } if current(&project) => {
             crate::theme::save(&project, version, &config, input).await?;
         }
@@ -1544,7 +1584,7 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
             provider,
             config,
         } => match action {
-            "firebase" | "supabase" => backends(action).await?,
+            "firebase" | "supabase" | "app-ai" => backends(action).await?,
             "firebase-manage" if provider == "firebase" && current(&project) => {
                 crate::firebase_admin::open().await?
             }
@@ -1556,6 +1596,12 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
             "disconnect" => {
                 configure_backend(version, project, provider, json!({"enabled":false})).await?
             }
+            _ => {}
+        },
+        View::AppAi { project, .. } if current(&project) => match action {
+            "firebase" | "supabase" => backends(action).await?,
+            "app-ai-provider" => crate::agent_panel::settings(project).await?,
+            "app-ai-disable" => crate::app_ai::configure(project, version, false).await?,
             _ => {}
         },
         View::Export {

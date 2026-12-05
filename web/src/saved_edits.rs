@@ -178,7 +178,7 @@ async fn replay(action: &str) -> Result {
     Ok(())
 }
 
-async fn sync_files(project: &str, generation: u64, result: &Value) -> Result {
+pub(crate) async fn sync_files(project: &str, generation: u64, result: &Value) -> Result {
     if !state::read(|state| state.generation == generation) {
         return Ok(());
     }

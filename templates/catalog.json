@@ -5,6 +5,16 @@
     "description": "A styled daily dashboard with interactive tasks."
   },
   {
+    "id": "stockroom",
+    "name": "Stockroom",
+    "description": "Track items, adjust stock and find what needs restocking."
+  },
+  {
+    "id": "ledger",
+    "name": "Pocket ledger",
+    "description": "Log expenses and see spending totals and categories."
+  },
+  {
     "id": "blank",
     "name": "Blank app",
     "description": "A Material app with a single starting screen."

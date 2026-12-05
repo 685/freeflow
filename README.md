@@ -46,7 +46,7 @@ Use **Preview on phone** in the preview toolbar to share a QR code and link on y
 
 Open **Agent → Agent settings** and enter your OpenAI-compatible Chat Completions base URL and model name. For a local Ollama server the default base URL is **http://127.0.0.1:11434/v1**. Use a model that supports tool calls for project access and vision for attached images. Enter an API key when your provider requires one. Freeflow stores it in your local data folder.
 
-The Agent streams replies and receives the active file and selected widget as context. **Ask** reads project files. **Edit files** can apply Dart and configuration edits. Use **Restore checkpoint** to undo a set of Agent edits while their file revisions still match.
+The Agent streams replies and receives the active file and selected widget as context. **Ask** reads project files. **Edit files** can apply Dart and configuration edits. Freeflow keeps up to eight checkpoints per project. **Restore checkpoint** lists the proposed file changes and saves a recovery checkpoint before restoring. Project checkpoints cover regular source and asset files up to 128 MiB. Git metadata, build caches and local credentials stay outside the snapshot. Older checkpoints retain their file-level restore behavior.
 
 Use the conversation picker to start a new conversation or reopen one saved for the project. Right-click a widget in the source or rendered tree and select **Prompt Edit** to describe a change in the selected Dart file. The same menu is available by right-clicking an editable widget in the live preview while **Inspect** is on.
 
@@ -90,6 +90,8 @@ If a pull finds a conflict, open its diff to compare the two versions. Accept ei
 | Supabase | Project URL and publishable or legacy anon key | Supabase Flutter client initialization |
 
 Freeflow templates call **FreeflowBackends.initialize()**. For an imported app, the Backends dialog shows how to add that call before **runApp()**. Choose **Generate app integration** to prepare an Agent request for authentication, data models, services and connected screens. Review the request and send it through your configured Agent provider.
+
+Use **Backends → App AI** to try text chat features in the local Flutter web preview. Freeflow adds a Dart client and routes requests to the configured Agent provider. The provider key stays in the workbench, and the preview's connection expires when it stops. **Prepare with Agent** drafts an App AI integration request. Published builds need an app backend that provides their AI connection.
 
 Freeflow passes public client configuration with **--dart-define-from-file**. Find the config path under **Backends → Build outside Freeflow**. Source exports leave this file and Android signing credentials in their local folders. See [Firebase for Flutter](https://firebase.google.com/docs/flutter/setup) and [Supabase for Flutter](https://supabase.com/docs/guides/getting-started/quickstarts/flutter).
 

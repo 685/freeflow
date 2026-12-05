@@ -59,6 +59,7 @@ pub struct Job {
     kind: String,
     started: String,
     state: Mutex<JobState>,
+    app_ai: Mutex<Option<Arc<crate::app_ai::Grant>>>,
     pub cancel: CancellationToken,
     done: CancellationToken,
     pub reload: Notify,
@@ -80,6 +81,7 @@ impl Job {
                 lines: VecDeque::new(),
                 sequence: 0,
             }),
+            app_ai: Mutex::new(None),
             cancel: CancellationToken::new(),
             done: CancellationToken::new(),
             reload: Notify::new(),
@@ -221,6 +223,17 @@ impl Job {
 
     pub fn is_ready(&self) -> bool {
         self.state.lock().unwrap().status == "ready"
+    }
+
+    pub fn app_ai_url(&self, origin: &str) -> String {
+        format!("{origin}{}{}", crate::app_ai::ROUTE, self.id)
+    }
+
+    pub fn set_app_ai(&self, grant: Option<Arc<crate::app_ai::Grant>>) {
+        let mut current = self.app_ai.lock().unwrap();
+        if let Some(old) = std::mem::replace(&mut *current, grant) {
+            old.cancel.cancel();
+        }
     }
 
     pub fn device_ready(&self, device: &str) {
@@ -495,6 +508,14 @@ impl Jobs {
             .get(id)
             .cloned()
             .ok_or_else(|| Problem::new(404, "Command not found."))
+    }
+
+    pub fn preview_ai(&self, id: &str) -> Option<Arc<crate::app_ai::Grant>> {
+        let job = self.get_job(id).ok()?;
+        if job.kind != "preview" || job.cancel.is_cancelled() || !job.is_ready() {
+            return None;
+        }
+        job.app_ai.lock().unwrap().clone()
     }
 
     pub fn get(&self, id: &str, after: u64) -> Result<Value> {
@@ -922,6 +943,17 @@ impl Jobs {
                 }
                 job.check()?;
                 change.apply(&this.projects, &project, |line| job.log(line))
+            },
+        )
+    }
+
+    pub fn configure_app_ai(self: &Arc<Self>, project: Project, enabled: bool) -> Result<Value> {
+        self.enqueue(
+            "app-ai",
+            Some(project.clone()),
+            Mode::PausePreview,
+            move |this, _| async move {
+                crate::app_ai::configure(&this.projects, &project, enabled)
             },
         )
     }

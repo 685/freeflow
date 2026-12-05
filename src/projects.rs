@@ -13,10 +13,21 @@ use std::{
 
 pub const PLAN: &str = "FREEFLOW_PLAN.md";
 pub(crate) mod assets;
+pub(crate) mod checkpoints;
 const PLAN_BODY: &str = "\n\n## Goal\n\n## Screens\n\n- [ ] Home\n\n## Data and user flows\n";
 const DAYMARK: &str = include_str!("../templates/daymark.dart");
 const BLANK: &str = include_str!("../templates/blank.dart");
 const BACKEND_STUB: &str = include_str!("../templates/freeflow_backends.dart");
+
+fn template_source(id: &str) -> Option<&'static str> {
+    match id {
+        "blank" => Some(BLANK),
+        "daymark" => Some(DAYMARK),
+        "stockroom" => Some(include_str!("../templates/stockroom.dart")),
+        "ledger" => Some(include_str!("../templates/ledger.dart")),
+        _ => None,
+    }
+}
 
 pub fn templates() -> Value {
     serde_json::from_str(include_str!("../templates/catalog.json")).expect("valid template catalog")
@@ -227,7 +238,7 @@ impl Projects {
                 "Enter an app name of up to 70 characters.",
             ));
         }
-        if !matches!(template, "blank" | "daymark") {
+        if template_source(template).is_none() {
             return Err(Problem::new(400, "Select a starter template."));
         }
         let organization = organization
@@ -265,11 +276,8 @@ impl Projects {
     }
 
     pub fn finish_scaffold(&self, project: Project) -> Result<Project> {
-        let content = if project.template == "daymark" {
-            DAYMARK
-        } else {
-            BLANK
-        };
+        let content = template_source(&project.template)
+            .ok_or_else(|| Problem::new(400, "Select a starter template."))?;
         files::atomic_write(&project.root.join("lib/main.dart"), content, 0o644)?;
         files::atomic_write(
             &project.root.join("lib/freeflow_backends.dart"),
@@ -491,15 +499,13 @@ impl Projects {
             .files
             .iter()
             .map(|file| {
-                let (before, after) = if action == "undo" {
-                    (&file.after, &file.before)
-                } else {
-                    (&file.before, &file.after)
-                };
+                if action == "undo" {
+                    return file.reversed();
+                }
                 ChangedFile {
                     path: file.path.clone(),
-                    before: before.clone(),
-                    after: after.clone(),
+                    before: file.before.clone(),
+                    after: file.after.clone(),
                     mode: file.mode,
                 }
             })
@@ -516,13 +522,22 @@ impl Projects {
         let mut history = vec![];
         for change in changes {
             let target = files::project_file(&project.root, &change.path, true)?;
-            let before = if files::exists(&target)? {
-                if fs::metadata(&target)?.len() > assets::MAX_ASSET as u64 {
-                    return Err(Problem::new(409, "A changed file is too large to replay."));
+            let before = match (files::exists(&target)?, change.before.as_ref()) {
+                (true, Some(expected)) if fs::metadata(&target)?.len() == expected.len() as u64 => {
+                    use std::io::Read;
+                    let mut data = Vec::with_capacity(expected.len());
+                    fs::File::open(&target)?
+                        .take(expected.len() as u64 + 1)
+                        .read_to_end(&mut data)?;
+                    Some(data)
                 }
-                Some(fs::read(&target)?)
-            } else {
-                None
+                (false, None) => None,
+                _ => {
+                    return Err(Problem::new(
+                        409,
+                        format!("{} changed on disk. Reload and retry.", change.path),
+                    ));
+                }
             };
             if before != change.before {
                 return Err(Problem::new(
