@@ -740,6 +740,68 @@ pub(crate) fn import_reference(
     ))
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct ThemeHint {
+    id: usize,
+    expression: String,
+}
+
+/// Give smaller models references they can label without copying Dart syntax.
+/// These are hints only. Suggestions still go through the normal anchor checks.
+pub(crate) fn theme_candidates(
+    source: &str,
+    path: &str,
+    candidates: &mut Vec<Value>,
+) -> Vec<ThemeHint> {
+    let mut hints = vec![];
+    let Ok(tokens) = tokenize(source) else {
+        return hints;
+    };
+    for (i, token) in tokens.iter().enumerate() {
+        if candidates.len() >= 48 {
+            break;
+        }
+        let kind = match token.text {
+            "Color" | "Colors" => "color",
+            "TextStyle" => "typography",
+            "EdgeInsets" | "EdgeInsetsDirectional" => "insets",
+            "BorderRadius" | "BorderRadiusDirectional" => "radius",
+            _ => continue,
+        };
+        let member = at(&tokens, i + 1) == "." && identifier(at(&tokens, i + 2));
+        let open = if member { i + 3 } else { i + 1 };
+        let end = if at(&tokens, open) == "(" {
+            let Some(close) = tokens[open].close else {
+                continue;
+            };
+            close
+        } else if member && (token.text == "Colors" || at(&tokens, i + 2) == "zero") {
+            i + 2
+        } else {
+            continue;
+        };
+        let mut start = i;
+        if i >= 2 && tokens[i - 1].text == "." && identifier(tokens[i - 2].text) {
+            start -= 2;
+        }
+        if start > 0 && tokens[start - 1].text == "const" {
+            start -= 1
+        }
+        let pos = tokens[start].start;
+        let expression = &source[pos..tokens[end].end];
+        if expression.len() > 320 {
+            continue;
+        }
+        let line = source[..pos].bytes().filter(|b| *b == b'\n').count() + 1;
+        hints.push(ThemeHint {
+            id: candidates.len(),
+            expression: expression.to_owned(),
+        });
+        candidates.push(json!({"path":path,"kind":kind,"expression":expression,"line":line}));
+    }
+    hints
+}
+
 fn anchor<'a>(source: &'a str, input: &Value) -> Result<(usize, &'a str, &'static str)> {
     let invalid = || {
         Problem::new(
@@ -841,6 +903,31 @@ pub(crate) fn edit_discovered(source: &str, input: &Value) -> Result<String> {
 #[cfg(test)]
 mod discovered_tests {
     use super::*;
+    #[test]
+    fn hints_follow_tokens_across_files_and_ignore_comments_and_strings() {
+        let mut candidates = vec![];
+        let source = "// Colors.red\nfinal label = 'TextStyle()';\nColor get ink => dark ? const ui.Color(0xff001122) : Colors.blue;";
+        let first = theme_candidates(source, "lib/a.dart", &mut candidates);
+        assert_eq!(
+            serde_json::to_value(first).unwrap(),
+            json!([{"id":0,"expression":"const ui.Color(0xff001122)"},{"id":1,"expression":"Colors.blue"}])
+        );
+        assert_eq!(candidates[1]["line"], 3);
+        let other = theme_candidates(
+            "final a = {'heading': const TextStyle(fontSize: 24)};",
+            "lib/b.dart",
+            &mut candidates,
+        );
+        assert_eq!(other[0].id, 2);
+        assert_eq!(candidates[2]["path"], "lib/b.dart");
+        assert_eq!(candidates[2]["kind"], "typography");
+        let many = theme_candidates(
+            &"final x = EdgeInsets.all(8);\n".repeat(100),
+            "lib/c.dart",
+            &mut candidates,
+        );
+        assert_eq!(many.len(), 45);
+    }
     #[test]
     fn exact_theme_anchors_ignore_comments_and_reject_ambiguity() {
         let source = "// Color(0xff123456)\r\nclass Brand { Color get ink => flag ? const Color(0xff123456) : Colors.red; }";

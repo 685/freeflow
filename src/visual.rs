@@ -16,9 +16,11 @@ pub(crate) mod values;
 pub(crate) use components::Scope;
 pub(crate) use components::component_at;
 pub(crate) use design::{
+    ThemeHint, discovered_value, edit_discovered, import_reference, theme_candidates,
+};
+pub(crate) use design::{
     design_binding, design_import, design_reference, design_values, edit_design_value,
 };
-pub(crate) use design::{discovered_value, edit_discovered, import_reference};
 #[cfg(test)]
 pub use properties::{property_completion, property_details};
 pub(crate) use properties::{property_completion_in, property_details_in};
