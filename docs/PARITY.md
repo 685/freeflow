@@ -1,10 +1,10 @@
 # Freeflow ↔ Dreamflow: Vergleichsbasis 1.0
 
-**Stand: 2026-12-20 · Bewerteter Funktionsstand: [7795187](https://github.com/685/freeflow/commit/779518784db6208d654f4507f4410e4854483b53)**
+**Stand: 2026-12-20 · Bewerteter Funktionsstand: [59437fe](https://github.com/685/freeflow/commit/59437fe3346980996ab17abc3a6823fa0d34feb6)**
 
-**Arbeitsquote: 91 %** — 64,5 von 71 gleich gewichteten Punkten.
+**Arbeitsquote: 92 %** — 65 von 71 gleich gewichteten Punkten.
 
-60 erfüllt · 9 teilweise · 0 fehlend · 2 unverifiziert.
+61 erfüllt · 8 teilweise · 0 fehlend · 2 unverifiziert.
 
 Diese Zahl ist die nachvollziehbare Bewertung der folgenden öffentlichen Vergleichsliste. Sie ist keine Behauptung, dass exakt derselbe Anteil des gesamten Dreamflow-Produkts fertig ist. Eine vollständige Gegenprüfung in einer angemeldeten Dreamflow-Sitzung, identische Modellqualität, identisches Aussehen und verbleibender Zeitaufwand wurden nicht gemessen.
 
@@ -19,7 +19,7 @@ Die Basis umfasst Projektstart, Workspace, Agent, Planung, visuellen Editor, Vor
 | Fehlt | 0 | Für den beschriebenen integrierten Vorgang wurde im geprüften Quellcode keine Umsetzung gefunden. |
 | Unverifiziert | 0 | Code ist vorhanden, aber der entscheidende Geräte- oder Anbieterablauf ist nicht ausreichend belegt. Bis zur Abnahme gibt es keine Punkte. |
 
-Berechnung: `(60 × 1 + 9 × 0,5 + 0 × 0 + 2 × 0) / 71 × 100 = 90,85 %`, gerundet **91 %**.
+Berechnung: `(61 × 1 + 8 × 0,5 + 0 × 0 + 2 × 0) / 71 × 100 = 91,55 %`, gerundet **92 %**.
 
 „Erfüllt“ bezieht sich jeweils auf den beschriebenen Nutzervorgang. Bekannte Einschränkungen bleiben in der Zeile sichtbar. Eine Zeile mit Quellcodebeleg allein ist kein zusätzlicher erfolgreicher Browser-, Geräte- oder Anbieter-Test. Bei den unverifizierten Punkten zählt der vorhandene Code bis zur entscheidenden praktischen Abnahme mit null.
 
@@ -33,13 +33,13 @@ Alle Kriterien zählen gleich viel. Die Quote misst deshalb weder Aufwand noch w
 | Agent und Screen Planner | 10 | 0 | 0 | 0 | 10 / 10 | 100,0 % |
 | Widget-Baum und Struktur | 8 | 0 | 0 | 0 | 8 / 8 | 100,0 % |
 | Eigenschaften und Modifiers | 6 | 1 | 0 | 0 | 6,5 / 7 | 92,9 % |
-| Assets und Theme | 6 | 1 | 0 | 0 | 6,5 / 7 | 92,9 % |
+| Assets und Theme | 7 | 0 | 0 | 0 | 7 / 7 | 100,0 % |
 | Code-Editor und Dart-Werkzeuge | 6 | 0 | 0 | 0 | 6 / 6 | 100,0 % |
 | Vorschau und Gerätetests | 6 | 1 | 0 | 0 | 6,5 / 7 | 92,9 % |
 | Firebase und Supabase | 3 | 5 | 0 | 0 | 5,5 / 8 | 68,8 % |
 | Git und Änderungen | 4 | 0 | 0 | 0 | 4 / 4 | 100,0 % |
 | Export und Veröffentlichung | 4 | 1 | 0 | 2 | 4,5 / 7 | 64,3 % |
-| **Gesamt** | **60** | **9** | **0** | **2** | **64,5 / 71** | **91 %** |
+| **Gesamt** | **61** | **8** | **0** | **2** | **65 / 71** | **92 %** |
 
 ## Detailvergleich
 
@@ -106,7 +106,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 | D03 | Bilder und Schriftfamilien aus Assets in Widget-Eigenschaften auswählen | **Erfüllt** | Image.asset-Bitmap-Picker und Font-Auswahl sind vorhanden; andere Medien bleiben im Code referenzierbar. | [assets](https://docs.dreamflow.com/workspace/assets/), [properties](https://docs.dreamflow.com/workspace/properties-panel/)<br>[web/src/asset_panel.rs](../web/src/asset_panel.rs), [src/visual/properties.rs](../src/visual/properties.rs)<br>Tests: `src/tests.rs::asset_and_font_properties_keep_constructor_arguments_and_callbacks` |
 | D04 | Gemeinsame Farben, Textstile, Abstände und Radien zentral bearbeiten | **Erfüllt** | Typisierte Editoren und Dart-Fallback für erkannte Deklarationen sind vorhanden. Beliebige Theme-Organisation wird separat in D06 bewertet. | [theme](https://docs.dreamflow.com/workspace/theme/)<br>[src/design_values.rs](../src/design_values.rs), [src/visual/design.rs](../src/visual/design.rs), [web/src/design_values.rs](../web/src/design_values.rs)<br>Tests: `src/tests.rs::design_values_index_only_top_level_and_static_declarations_and_preserve_other_style_fields`; `src/tests.rs::design_value_layout_edits_preserve_constructor_shape_comments_and_unsafe_expression_guards` |
 | D05 | Gemeinsame Designwerte über die Eigenschaftseditoren wiederverwenden | **Erfüllt** | Auswahl geeigneter const-Werte, notwendige Imports und gemeinsame Undo-Änderung sind vorhanden; dynamische Theme-Strukturen siehe D06. | [theme](https://docs.dreamflow.com/workspace/theme/)<br>[src/design_values.rs](../src/design_values.rs), [src/visual/design.rs](../src/visual/design.rs), [web/src/design_values.rs](../web/src/design_values.rs)<br>Tests: `src/tests.rs::design_binding_import_and_value_edit_are_reversible_and_check_both_revisions`; `src/tests.rs::design_binding_creates_nested_text_styles_in_the_widgets_import_namespace` |
-| D06 | Beliebig organisierten vorhandenen Theme-Code ohne feste Struktur semantisch erkennen | **Teilweise** | Der KI-Scan erkennt nach Dateiauswahl auch Werte in Methoden, Bedingungen und verschachtelten Maps. Bis zu zwölf Dateien und 96 KiB pro Scan. Exakte Quellstellen, typisierte Editoren und Dart-Prüfung wurden mit simulierten Modellvorschlägen getestet. Eine unabhängige Abnahme mit echtem Modell steht aus. | [theme](https://docs.dreamflow.com/workspace/theme/)<br>[src/visual/design.rs](../src/visual/design.rs), [src/design_values.rs](../src/design_values.rs), [src/theme_discovery.rs](../src/theme_discovery.rs), [web/src/design_values.rs](../web/src/design_values.rs)<br>Tests: `src/visual/design.rs::exact_theme_anchors_ignore_comments_and_reject_ambiguity` |
+| D06 | Beliebig organisierten vorhandenen Theme-Code ohne feste Struktur semantisch erkennen | **Erfüllt** | Der KI-Scan erkennt auch Werte in Methoden, Bedingungen, verschachtelten Maps und Extensions. Prüfung mit lokalem Qwen-Modell und anschließender Änderung eines Farbwerts über die Dart-Prüfung. Bis zu zwölf Dateien und 96 KiB pro Scan, maximal 24 Vorschläge. Bezeichnungen und Treffer hängen vom Modell ab. | [theme](https://docs.dreamflow.com/workspace/theme/)<br>[src/visual/design.rs](../src/visual/design.rs), [src/design_values.rs](../src/design_values.rs), [src/theme_discovery.rs](../src/theme_discovery.rs), [web/src/design_values.rs](../web/src/design_values.rs)<br>Tests: `src/visual/design.rs::exact_theme_anchors_ignore_comments_and_reject_ambiguity`; `src/visual/design.rs::hints_follow_tokens_across_files_and_ignore_comments_and_strings`; `src/theme_discovery.rs::candidate_ids_cannot_change_source_or_expression` |
 | D07 | Hell-/Dunkelmodus der laufenden App ohne Quelländerung prüfen | **Erfüllt** | App-Brightness-Steuerung in kompatibler Debug-Vorschau; zuvor im laufenden Theme-Test geprüft. | [theme](https://docs.dreamflow.com/workspace/theme/), [content](https://docs.dreamflow.com/workspace/content-panel/)<br>[web/src/preview_canvas.rs](../web/src/preview_canvas.rs), [web/src/design_values.rs](../web/src/design_values.rs), [src/preview.rs](../src/preview.rs)<br>Belegstufe: Quellcodeprüfung; siehe Prüfgrenzen. |
 
 ### Code-Editor und Dart-Werkzeuge
@@ -169,9 +169,9 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 ## Was bereits geprüft wurde — und was nicht
 
 - Quellcode- und Laufzeitprüfung am 2026-12-20. Gemeinsame Entwürfe, Theme-Erkennung, Widget-Baum, Eigenschaftseditoren und wiederverwendbare Handyvorschau geprüft.
-- Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 79 erfolgreiche Rust-Tests und den WASM-Build. [GitHub-Prüfungen](https://github.com/685/freeflow/actions/workflows/check.yml)
+- Der Workflow prüft Rust und den Rust-WASM-Build unter Windows, Linux und macOS. Der lokale Lauf für den bewerteten Code umfasst 81 erfolgreiche Rust-Tests und den WASM-Build. [GitHub-Prüfungen](https://github.com/685/freeflow/actions/workflows/check.yml)
 - Zwei getrennte Chrome-Sitzungen bearbeiteten dieselbe Dart-Datei. Der Test prüfte gleichzeitige Änderungen mit Unicode, Konfliktauflösung, fremden Ursprung, falschen Schlüssel, gesperrte Projekt-API, veraltete Freigabe, Änderung auf der Festplatte, Speichern, Widerruf und bytegenaues Undo.
-- Der Theme-Scan sendete ausschließlich die ausgewählte Datei an einen lokalen Testanbieter. Freeflow verwarf erfundene und dateifremde Treffer. Farbe in einer Bedingung sowie Schriftgröße in einer Map aus einem Getter wurden mit echter Dart-Prüfung geändert. Die semantische Trefferquote eines echten Modells wurde nicht gemessen.
+- Der Theme-Scan sendete ausschließlich die ausgewählte Datei an einen lokalen Testanbieter. Freeflow verwarf erfundene und dateifremde Treffer. Farbe in einer Bedingung sowie Schriftgröße in einer Map aus einem Getter wurden mit echter Dart-Prüfung geändert. Das lokale Modell Qwen2.5-Coder-1.5B-Instruct (Q4_K_M) ordnete im Test sechs von sechs Werten aus einer Methode mit Bedingung, einer verschachtelten Map sowie einer Dart-Extension zu. Das Speichern einer Farbe aus der Modellauswahl änderte nur den beabsichtigten Zweig. Dies ist eine Funktionsprüfung an zwei Beispielen. Die Trefferquote bei anderen Dateien oder Modellen bleibt offen.
 - Lokale und importierte Widget-Funktionen und Variablen erschienen im Baum mit eigenen Symbolen. Dart löste ihre Definitionen auf. Eine Schleife ließ sich per Drag-and-drop in eine mit map und toList berechnete Liste verschieben. Entfernen der berechneten Kinder und exaktes Undo wurden geprüft.
 - Im Browser wurden der zweite Positionsparameter, verschachtelte Zahlenbedingungen und ein bedingtes Kind-Widget gespeichert. Dart lehnte einen Zahlenwert als Widget ab. Eine Liste eigener Dart-Objekte erhielt einen optionalen booleschen Parameter über die Konstruktorsignatur. Eine berechnete Liste wurde um eine Zeile erweitert.
 - Chrome im Android-Emulator legte die Flutter-Vorschau auf dem Startbildschirm ab. Nach einem Neustart von Freeflow und Chrome öffnete die Verknüpfung die geänderte App unter derselben Adresse. Eine weitere Änderung erschien automatisch. Der gespeicherte Link wurde danach widerrufen.
@@ -214,7 +214,7 @@ Referenzlinks zeigen die am Stichtag gelesene öffentliche Dreamflow-Dokumentati
 
 ## Nächste Abnahmeschritte
 
-- **V02, D06** — Weitere spezialisierte Typ-Editoren ergänzen und frei organisierte Theme-Dateien mit einem echten Modell auf korrekte Zuordnung prüfen.
+- **V02** — Weitere spezialisierte Typ-Editoren ergänzen und mit verschiedenen Widget-Bibliotheken prüfen.
 - **S02** — Veröffentlichung, Update und Rücknahme mit integriertem Hosting abnehmen.
 - **B02, B03, B04, B05, B08** — Eigene OAuth-Verbindungen und Cloud-Projekterstellung ergänzen. Firebase-Deployments, integrierten Supabase-Client und Edge Functions in autorisierten Cloud-Testprojekten abnehmen.
 - **R07, S04, S05** — iOS-Gerätelauf, signierte IPA und echte Store-Annahmen mit Xcode und autorisierten Testprojekten prüfen.
