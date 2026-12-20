@@ -70,7 +70,7 @@ pub fn rows(catalog: &Value, picker: bool) -> String {
             },
         );
         output.push_str(&format!(r#"<button type="button" class="design-value-row" data-design-search="{}" data-design-kind="{}" data-dialog-action="design-{}-{index}">{swatch}<span><strong>{}</strong><small>{} · line {}</small><code>{}</code></span><span class="design-value-action">{}</span></button>"#,
-            h(&format!("{name} {path}")),h(string(&entry["kind"])),if picker {"use"} else {"edit"},h(name),h(path),entry["line"],h(string(&entry["expression"])),if picker {"Use"} else {"Edit"}));
+            h(&format!("{name} {path}")),h(string(&entry["kind"])),if picker {"use"} else {"edit"},h(&if entry["anchor"].is_object(){format!("AI · {name}")}else{name.to_owned()}),h(path),entry["line"],h(string(&entry["expression"])),if picker {"Use"} else {"Edit"}));
     }
     output
 }
@@ -134,8 +134,13 @@ pub async fn open() -> Result {
             )
         })
         .collect();
+    let paths:String=items(&catalog["paths"]).iter().map(|path|{
+        let path=h(string(path));
+        format!(r#"<label class="check-row"><input type="checkbox" class="scan-file" value="{path}">{path}</label>"#)
+    }).collect();
     let content = format!(
         r#"<div class="dialog-tabs"><button type="button" class="button soft small" data-dialog-action="design-settings">App settings</button><button type="button" class="button soft small active">Design values</button></div><label class="form-field"><span>App brightness</span><select id="design-brightness" aria-label="App brightness in Theme">{brightness_options}</select></label>
+        <details><summary>Find custom themes with AI</summary><p class="dialog-help">Choose up to 12 saved Dart files (96 KiB total). Scanning sends only those files to your configured Agent provider. Check for secrets first. Results expire on refresh.</p><div style="max-height:160px;overflow:auto">{paths}</div><button type="button" class="button outline small" id="scan-theme" data-dialog-action="design-scan">Scan selected files</button><p id="scan-status" role="status" class="dialog-help"></p></details>
         <p class="dialog-help">Edit shared values in your Dart files. Widgets keep references to the same values.</p>{}<div id="design-values-list" class="design-values-list">{}</div><p id="design-empty" class="dialog-help" hidden>No matching design values. Use the Agent to add shared colors or styles to your app.</p><p class="dialog-help">{}Indexed {} Dart files.</p><div class="form-error" role="alert"></div><div class="form-footer"><button type="button" class="button outline" data-dialog-action="design-refresh">Refresh</button><button type="button" class="button soft" data-dialog-action="design-agent">Edit with Agent</button></div>"#,
         controls(&query, &kind),
         rows(&catalog, false),
@@ -173,6 +178,59 @@ pub async fn act(
     match action {
         "design-settings" => crate::theme::open(None).await?,
         "design-refresh" => open().await?,
+        "design-scan" => {
+            let paths: Vec<_> = dom::all("#modal .scan-file:checked")
+                .iter()
+                .map(dom::value)
+                .collect();
+            if paths
+                .iter()
+                .any(|path| state::read(|s| s.drafts.contains_key(&s.draft_key(path))))
+            {
+                dom::text(
+                    "scan-status",
+                    "Save or discard drafts in the selected files first.",
+                );
+                return Ok(());
+            }
+            dom::disabled("scan-theme", true);
+            dom::text("scan-status", "Finding theme values…");
+            let result = project_post(project, "theme-discover", json!({"paths":paths})).await;
+            if !current(project, generation) || !dialogs::current_view(version) {
+                return Ok(());
+            }
+            dom::disabled("scan-theme", false);
+            if dialogs::design_catalog_context().is_none_or(|(_, _, _, v)| catalog["version"] != v)
+            {
+                dom::text("scan-status", "The project changed. Scan again.");
+                return Ok(());
+            }
+            match result {
+                Err(e) => dom::text("scan-status", &e.message),
+                Ok(result) => {
+                    let mut next = catalog.clone();
+                    let mut entries = items(&result["entries"]).to_vec();
+                    let count = entries.len();
+                    entries.extend(
+                        items(&catalog["entries"])
+                            .iter()
+                            .filter(|v| v["anchor"].is_null())
+                            .cloned(),
+                    );
+                    next["entries"] = json!(entries);
+                    dom::html("design-values-list", rows(&next, false));
+                    dialogs::update_design_catalog(version, next);
+                    filter();
+                    dom::text(
+                        "scan-status",
+                        &format!(
+                            "{count} matched expressions, {} skipped. Review the source and label before saving.",
+                            result["skipped"]
+                        ),
+                    );
+                }
+            }
+        }
         "design-agent" => {
             dialogs::close_current(version);
             crate::agent_panel::prepare("Update the app's shared colors, typography, spacing and corner radii. Read read_design_values and the theme source first. My changes are: ").await?;
@@ -188,6 +246,10 @@ pub async fn act(
                     return Err(Error::new(
                         "Save or discard the draft in this theme file first.",
                     ));
+                }
+                if entry["anchor"].is_object() {
+                    edit(project, generation, entry.clone());
+                    return Ok(());
                 }
                 let read = project_get(
                     project,
@@ -339,7 +401,7 @@ fn request(entry: &Value, input: &Value) -> Value {
         let name = string(&field["name"]);
         fields.insert(name.into(), input[format!("value_{name}")].clone());
     }
-    json!({"path":entry["path"],"revision":entry["revision"],"id":entry["id"],"mode":if input["useExpression"]==true {"expression"} else {"visual"},"fields":fields,"expression":input["expression"]})
+    json!({"path":entry["path"],"revision":entry["revision"],"id":entry["id"],"anchor":entry["anchor"],"mode":if input["useExpression"]==true {"expression"} else {"visual"},"fields":fields,"expression":input["expression"]})
 }
 
 pub async fn save(
@@ -454,6 +516,10 @@ pub fn initialize() {
                     && dialogs::current_view(version)
                     && catalog["unchanged"] != true
                 {
+                    dom::text(
+                        "scan-status",
+                        "Project changed. Scan again to refresh AI results.",
+                    );
                     dom::html("design-values-list", rows(&catalog, false));
                     dialogs::update_design_catalog(version, catalog);
                     filter();

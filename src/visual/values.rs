@@ -186,6 +186,35 @@ pub(crate) fn model(
             "Open large property values in the Dart editor.",
         ));
     }
+    if expression.contains('?') {
+        let tokens = tokenize(expression)?;
+        if let Some(last) = tokens.len().checked_sub(1)
+            && let Some(branch) = conditional(
+                &tokens,
+                Span {
+                    first: 0,
+                    last,
+                    comma: None,
+                },
+            )
+            && !tokens[branch.condition.first..=branch.condition.last]
+                .windows(2)
+                .any(|p| p[0].text == "=" && p[1].text == ">")
+        {
+            let mut end = 0;
+            let rows: Vec<_> = [branch.condition, branch.when_true, branch.when_false]
+                .into_iter()
+                .map(|part| {
+                    let before = &expression[end..tokens[part.first].start];
+                    end = tokens[part.last].end;
+                    json!({"value":part.text(&tokens,expression),"before":before})
+                })
+                .collect();
+            return Ok(
+                json!({"mode":"conditional","expression":expression,"itemType":dart_type,"rows":rows,"tail":&expression[end..]}),
+            );
+        }
+    }
     let (base, types) = type_parts(dart_type);
     let blank = expression.trim().is_empty();
     let scalar = match base {
@@ -246,6 +275,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn condition_rows_round_trip_comments_and_nested_choices() {
+        let code = "(a?.ok ?? false /* test */ ? (b ? 1 : 2) : /* else */ 3)";
+        let result = model(code, "int", None, "\n").unwrap();
+        let rows = result["rows"].as_array().unwrap();
+        assert_eq!(rows[0]["value"], "a?.ok ?? false");
+        assert_eq!(rows[1]["value"], "(b ? 1 : 2)");
+        assert_eq!(rows[2]["value"], "3");
+        let text = rows
+            .iter()
+            .map(|row| {
+                format!(
+                    "{}{}",
+                    row["before"].as_str().unwrap(),
+                    row["value"].as_str().unwrap()
+                )
+            })
+            .collect::<String>()
+            + result["tail"].as_str().unwrap();
+        assert_eq!(text, code);
+        assert_ne!(
+            model("() => flag ? a : b", "", None, "\n").unwrap()["mode"],
+            "conditional"
+        );
+    }
+
+    #[test]
     fn literals_keep_type_prefix_trivia_and_nested_map_keys() {
         let text = "const <String, List<int>>{\r\n  // Keep me\r\n  (flag ? 'a' : 'b') /* key */ : [1, 2],\r\n  ...extra,\r\n}";
         let model = model(text, "Map<String, List<int>>?", None, "\r\n").unwrap();
@@ -270,7 +325,7 @@ mod tests {
             model("builders.map((item) => item).toList().reversed")["mode"],
             "dart"
         );
-        assert_eq!(model("flag ? [1] : [2]")["mode"], "dart");
+        assert_eq!(model("flag ? [1] : [2]")["mode"], "conditional");
         assert_eq!(model("makeList")["mode"], "dart");
     }
 }

@@ -32,7 +32,7 @@ use tokio_util::io::ReaderStream;
 
 const HTML: &str = include_str!("../ui/index.html");
 const STYLE: &str = include_str!("../ui/styles.css");
-const LOADER: &str = "import init from '/freeflow_web.js';\nawait init({module_or_path: '/freeflow_web_bg.wasm'});\n";
+pub(crate) const LOADER: &str = "import init from '/freeflow_web.js';\nawait init({module_or_path: '/freeflow_web_bg.wasm'});\n";
 const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; media-src blob:; frame-src http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const BODY_LIMIT: usize = 15 * 1024 * 1024;
 
@@ -50,6 +50,7 @@ struct Workbench {
     browser_wasm: Bytes,
     bin: PathBuf,
     jobs: Arc<Jobs>,
+    rooms: crate::pair::Rooms,
     downloads: Mutex<HashMap<String, Download>>,
 }
 
@@ -85,6 +86,7 @@ pub async fn serve(
         browser_wasm,
         bin,
         jobs: jobs.clone(),
+        rooms: Default::default(),
         downloads: Mutex::new(HashMap::new()),
     });
     let session = home.join("session.json");
@@ -237,6 +239,30 @@ pub fn read_widgets(projects: &Projects, project: &Project, relative: &str) -> R
     outline["path"] = json!(file.path);
     outline["revision"] = json!(file.revision);
     Ok(outline)
+}
+
+pub async fn edit_widgets(jobs: &Jobs, project: &Project, input: &Value) -> Result<Value> {
+    let command = &input["command"];
+    if !["id", "target"].iter().any(|key| {
+        command[*key]
+            .as_str()
+            .is_some_and(|id| id.starts_with("group-"))
+    }) {
+        return write_widgets(&jobs.projects, project, input);
+    }
+    let path = required(input, "path")?;
+    let source = jobs.projects.file(project, path)?;
+    if !path.ends_with(".dart") || source.revision.as_deref() != revision(input)? {
+        return Err(Problem::new(
+            409,
+            "Reload the widget tree before moving this expression.",
+        ));
+    }
+    let scope = visual::Scope::for_source(&jobs.projects, project, path, &source.content);
+    let code = visual::edit_in(&source.content, command, &scope)?;
+    Ok(json!(
+        crate::property_values::save_checked(jobs, project, &source, code).await?
+    ))
 }
 
 pub fn write_widgets(projects: &Projects, project: &Project, input: &Value) -> Result<Value> {
@@ -539,6 +565,7 @@ async fn project_route(
     let file = query(url, "path");
     if *method == Method::GET {
         let data = match part {
+            "pair" => state.rooms.status(&project),
             "tree" => json!(projects.tree(&project)?),
             "file" => json!(projects.file(&project, &file)?),
             "plan" => json!(projects.plan(&project)?),
@@ -585,6 +612,8 @@ async fn project_route(
             "phone-preview" => json!({
                 "job": jobs.phone_preview(&project.id),
                 "address": phone_preview::suggested_address().map(|address| address.to_string()),
+                "saved":phone_preview::saved_address(&projects.home,&project.id)?,
+
             }),
             "web-publish" => deploy::state(jobs, &project)?,
             "store-upload" => stores::state(projects, &project)?,
@@ -628,7 +657,20 @@ async fn project_route(
     if *method == Method::POST {
         let input = body(request).await?;
         let (code, value) = match part {
-            "widgets" => (200, write_widgets(projects, &project, &input)?),
+            "pair" => (
+                200,
+                state
+                    .rooms
+                    .manage(
+                        projects,
+                        &project,
+                        &input,
+                        state.browser_js.clone(),
+                        state.browser_wasm.clone(),
+                    )
+                    .await?,
+            ),
+            "widgets" => (200, edit_widgets(jobs, &project, &input).await?),
             "component" => (
                 200,
                 crate::components::navigate(jobs, &project, &input).await?,
@@ -726,6 +768,14 @@ async fn project_route(
                 })?;
                 (200, json!(source))
             }
+            "theme-discover" => (
+                200,
+                crate::theme_discovery::discover(jobs, &project, &input).await?,
+            ),
+            "theme-values" if input["anchor"].is_object() => (
+                200,
+                crate::theme_discovery::save(jobs, &project, &input).await?,
+            ),
             "theme-values" => (200, design_values::write(projects, &project, &input)?),
             "theme-value-check" => (200, design_values::check(jobs, &project, &input).await?),
             "theme-binding" => (200, design_values::bind(projects, &project, &input)?),
@@ -789,10 +839,19 @@ async fn project_route(
             "phone-preview" => match input["action"].as_str() {
                 Some("start") => (
                     202,
-                    jobs.start_phone_preview(project, phone_preview::address(&input)?)?,
+                    jobs.start_phone_preview(
+                        project,
+                        phone_preview::address(&input)?,
+                        input["reusable"] == true,
+                    )?,
                 ),
                 Some("reload") => (202, jobs.reload_phone_preview(&project.id)?),
                 Some("stop") => (200, jobs.stop_phone_preview(&project.id).await),
+                Some("revoke") => {
+                    jobs.stop_phone_preview(&project.id).await;
+                    phone_preview::forget(&projects.home, &project.id)?;
+                    (200, json!({"revoked":true}))
+                }
                 _ => return Err(Problem::new(400, "Choose a phone preview action.")),
             },
             "device" => {
@@ -873,6 +932,8 @@ async fn project_route(
                 if jobs.busy(&project.id) {
                     return Err(Problem::new(409, "Wait for the project command to finish."));
                 }
+                state.rooms.close(&project.id);
+                phone_preview::forget(&projects.home, &project.id)?;
                 projects.forget(&project.id)?;
                 jobs.analyzers.forget(&project.id);
                 (200, json!({"removed":true}))

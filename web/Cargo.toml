@@ -23,6 +23,6 @@ web-sys = { version = "0.3.107", features = [
   "FileReader", "FormData", "Headers", "HtmlAnchorElement", "HtmlButtonElement",
   "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlIFrameElement",
   "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "KeyboardEvent",
-  "MessageEvent", "MouseEvent", "Navigator", "Node", "NodeList", "Request", "RequestInit", "Response",
+  "Location", "MessageEvent", "MouseEvent", "Navigator", "Node", "NodeList", "Request", "RequestInit", "Response",
   "PointerEvent", "ResizeObserver", "Storage", "Url", "UrlSearchParams", "WheelEvent", "Window",
 ] }

@@ -739,3 +739,128 @@ pub(crate) fn import_reference(
         import.encode_utf16().count(),
     ))
 }
+
+fn anchor<'a>(source: &'a str, input: &Value) -> Result<(usize, &'a str, &'static str)> {
+    let invalid = || {
+        Problem::new(
+            422,
+            "The proposed design value has no unique anchor in the source.",
+        )
+    };
+    let tag = input["kind"].as_str().ok_or_else(invalid)?;
+    let prefix = ["color", "typography", "insets", "radius", "number", "font"]
+        .into_iter()
+        .zip([
+            "final Color value = ",
+            "final TextStyle value = ",
+            "final EdgeInsets value = ",
+            "final BorderRadius value = ",
+            "final double value = ",
+            "final String fontValue = ",
+        ])
+        .find(|(kind, _)| *kind == tag)
+        .ok_or_else(invalid)?
+        .1;
+    let expression = properties::expression(&input["expression"])?;
+    let text = if source.contains("\r\n") {
+        expression.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        expression
+    };
+    let tokens = tokenize(source)?;
+    let mut matches = source.match_indices(&text).filter(|(pos, _)| {
+        let end = pos + text.len();
+        tokens.binary_search_by_key(pos, |t| t.start).is_ok()
+            && tokens.binary_search_by_key(&end, |t| t.end).is_ok()
+    });
+    let mut found = matches.next().ok_or_else(invalid)?;
+    if matches.next().is_some() {
+        let line = input["line"].as_u64().ok_or_else(invalid)?;
+        let mut lines = source.split_inclusive('\n');
+        let offset: usize = lines
+            .by_ref()
+            .take(line.saturating_sub(1) as usize)
+            .map(str::len)
+            .sum();
+        let limit = offset + lines.next().ok_or_else(invalid)?.len();
+        let mut exact = source[offset..]
+            .match_indices(&text)
+            .map(|(i, s)| (offset + i, s))
+            .take_while(|(i, _)| *i < limit)
+            .filter(|(i, s)| {
+                tokens.binary_search_by_key(i, |t| t.start).is_ok()
+                    && tokens
+                        .binary_search_by_key(&(i + s.len()), |t| t.end)
+                        .is_ok()
+            });
+        found = exact.next().ok_or_else(invalid)?;
+        if exact.next().is_some() {
+            return Err(invalid());
+        }
+    }
+    Ok((found.0, found.1, prefix))
+}
+
+pub(crate) fn discovered_value(source: &str, input: &Value) -> Result<Value> {
+    let (pos, text, prefix) = anchor(source, input)?;
+    let wrapped = format!("{prefix}{text};");
+    let mut value = design_reference(&wrapped, &json!({"valueId":prefix.len().to_string()}))?;
+    if value["expression"] != text || value["kind"] != input["kind"] {
+        return Err(Problem::new(422, "Unsupported theme expression."));
+    }
+    let name = input["name"]
+        .as_str()
+        .filter(|v| !v.trim().is_empty() && v.len() <= 160 && !v.chars().any(char::is_control))
+        .ok_or_else(|| Problem::new(422, "Invalid design label."))?;
+    value["name"] = json!(name);
+    value["id"] = json!(format!("scan-{pos}"));
+    value["line"] = json!(source[..pos].bytes().filter(|b| *b == b'\n').count() + 1);
+    value["anchor"] = json!({"kind":value["kind"],"line":value["line"],"expression":text});
+    value["public"] = json!(false);
+    Ok(value)
+}
+pub(crate) fn edit_discovered(source: &str, input: &Value) -> Result<String> {
+    let (pos, text, prefix) = anchor(source, &input["anchor"])?;
+    if input["id"] != format!("scan-{pos}") {
+        return Err(Problem::new(409, "Refresh the theme scan."));
+    }
+    let mut command = input.clone();
+    command["id"] = json!(prefix.len().to_string());
+    let result = edit_design_value(&format!("{prefix}{text};"), &command)?;
+    let mut edited = result
+        .strip_prefix(prefix)
+        .and_then(|v| v.strip_suffix(';'))
+        .ok_or_else(|| Problem::new(422, "Invalid design change."))?
+        .to_owned();
+    if input["mode"] == "visual" && text.starts_with("const ") && !edited.starts_with("const ") {
+        edited.insert_str(0, "const ")
+    }
+    Ok(replace(source, pos, pos + text.len(), &edited))
+}
+
+#[cfg(test)]
+mod discovered_tests {
+    use super::*;
+    #[test]
+    fn exact_theme_anchors_ignore_comments_and_reject_ambiguity() {
+        let source = "// Color(0xff123456)\r\nclass Brand { Color get ink => flag ? const Color(0xff123456) : Colors.red; }";
+        let mut input =
+            json!({"name":"Brand ink","expression":"const Color(0xff123456)","kind":"color"});
+        let mut value = discovered_value(source, &input).unwrap();
+        value["fields"] = json!({"value":"#ffffff"});
+        value["mode"] = json!("visual");
+        assert_eq!(
+            edit_discovered(source, &value).unwrap(),
+            source.replace("const Color(0xff123456)", "const Color(0xffffffff)")
+        );
+        assert!(discovered_value(&format!("{source}\n{source}"), &input).is_err());
+        input["line"] = json!(4);
+        assert_eq!(
+            discovered_value(&format!("{source}\n{source}"), &input).unwrap()["line"],
+            4
+        );
+        input["expression"] = json!("Color(0xff222222)");
+        assert!(discovered_value(source, &input).is_err());
+        assert!(discovered_value("// const Color(0xff222222)", &input).is_err());
+    }
+}

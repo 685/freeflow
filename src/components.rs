@@ -30,7 +30,11 @@ fn enrich(
         .as_array()
         .into_iter()
         .flatten()
-        .find(|owner| owner["name"] == definition["name"] && owner["widget"].is_string())
+        .find(|owner| {
+            owner["name"] == definition["name"]
+                && (definition["kind"].is_null() || owner["symbol"] == definition["symbol"])
+                && owner["widget"].is_string()
+        })
         .map_or(Value::Null, |owner| owner["widget"].clone());
     definition["path"] = json!(file.path);
     definition["revision"] = json!(file.revision);

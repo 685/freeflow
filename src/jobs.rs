@@ -852,13 +852,14 @@ impl Jobs {
         self: &Arc<Self>,
         project: Project,
         address: Ipv4Addr,
+        reusable: bool,
     ) -> Result<Value> {
         self.enqueue(
             "phone-preview",
             Some(project.clone()),
             Mode::PhonePreview,
             move |jobs, job| async move {
-                phone_preview::run(&jobs, &job, &project, address).await?;
+                phone_preview::run(&jobs, &job, &project, address, reusable).await?;
                 Ok(json!({}))
             },
         )

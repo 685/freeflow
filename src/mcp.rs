@@ -1,7 +1,7 @@
 use crate::{
     files::{self, Problem, Result, Session},
     jobs::Jobs,
-    server::{read_widgets, widget_property, write_widgets},
+    server::{edit_widgets, read_widgets, widget_property},
 };
 use serde_json::{Value, json};
 use std::{
@@ -110,7 +110,7 @@ pub async fn call(
         )?)),
         "inspect_widgets" => read_widgets(projects, &project, required(args, "path")?),
         "read_widget_property" => widget_property(projects, &project, args),
-        "edit_widget" => write_widgets(projects, &project, args),
+        "edit_widget" => edit_widgets(jobs, &project, args).await,
         "start_preview" => jobs.start_preview(project),
         "preview_status" => Ok(json!({"preview":jobs.preview(&project.id)})),
         "reload_preview" => jobs.reload_preview(project),

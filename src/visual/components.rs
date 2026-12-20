@@ -22,6 +22,7 @@ const BASES: &[&str] = &[
 
 #[derive(Default)]
 pub(crate) struct Scope {
+    values: HashMap<String, bool>,
     pub(super) names: HashSet<String>,
     pub truncated: bool,
     pub(super) external: HashSet<String>,
@@ -178,11 +179,24 @@ pub(super) fn owners(source: &str, tokens: &[Token<'_>], scope: &Scope) -> Vec<V
             }
         }
     }
+    result.extend(
+        bindings(tokens, &names)
+            .iter()
+            .map(|b| b.owner(source, tokens)),
+    );
     result
 }
 
 pub(crate) fn component_at(source: &str, offset: u64, expected: &str) -> Result<Option<Value>> {
     let tokens = tokenize(source)?;
+    let mut names = HashSet::new();
+    add_names(&classes(&tokens), &mut names);
+    if let Some(b) = bindings(&tokens, &names).iter().find(|b| {
+        tokens[b.name].text == expected
+            && source[..tokens[b.name].start].encode_utf16().count() as u64 == offset
+    }) {
+        return Ok(Some(b.owner(source, &tokens)));
+    }
     Ok(classes(&tokens)
         .iter()
         .find(|class| {
@@ -328,6 +342,19 @@ impl Scope {
             };
             let declared = classes(&tokens);
             if exposed {
+                if !root {
+                    let mut names = HashSet::new();
+                    add_names(&declared, &mut names);
+                    for binding in bindings(&tokens, &names)
+                        .into_iter()
+                        .filter(|b| b.scope.is_none())
+                    {
+                        let name = tokens[binding.name].text;
+                        if !name.starts_with('_') {
+                            scope.values.insert(name.to_owned(), binding.function);
+                        }
+                    }
+                }
                 visible.extend(declared.iter().map(|class| class.name.clone()));
             }
             all.extend(declared);
@@ -342,4 +369,218 @@ impl Scope {
         scope.names.retain(|name| visible.contains(name));
         scope
     }
+}
+
+// Value declarations have no constructor of their own. Keep their instances
+// separate from constructor spans so structural edits target the definition.
+struct Binding {
+    name: usize,
+    first: usize,
+    last: usize,
+    scope: Option<(usize, usize)>,
+    function: bool,
+}
+impl Binding {
+    fn kind(&self) -> &'static str {
+        if self.function {
+            "function"
+        } else {
+            "variable"
+        }
+    }
+    fn owner(&self, source: &str, tokens: &[Token<'_>]) -> Value {
+        let utf16 = |pos| source[..pos].encode_utf16().count();
+        let symbol = tokens[self.name].start;
+        json!({"name":tokens[self.name].text,"kind":self.kind(),"symbol":utf16(symbol),
+            "line":source[..symbol].bytes().filter(|b|*b==b'\n').count()+1,
+            "buildStart":utf16(tokens[self.first].start),"buildEnd":utf16(tokens[self.last].end),"end":utf16(tokens[self.last].end)})
+    }
+}
+fn bindings(tokens: &[Token<'_>], names: &HashSet<String>) -> Vec<Binding> {
+    let widget =
+        |s: &str| BASES.contains(&s) || CATALOG.widgets.contains_key(s) || names.contains(s);
+    let mut result = vec![];
+    let mut blocks = vec![];
+    for (i, t) in tokens.iter().enumerate() {
+        while blocks.last().is_some_and(|&(_, end)| end < i) {
+            blocks.pop();
+        }
+        if t.text == "{"
+            && let Some(end) = t.close
+        {
+            blocks.push((i, end))
+        }
+        if i == 0
+            || !t
+                .text
+                .starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            || t.text == "build"
+        {
+            continue;
+        }
+        let prev = at(tokens, i - 1);
+        let typed = widget(prev) || prev == "get" && i >= 2 && widget(at(tokens, i - 2));
+        if !typed && !matches!(prev, "var" | "final" | "const") {
+            continue;
+        }
+        let mut cursor = i + 1;
+        let generic = type_end(tokens, cursor, tokens.len());
+        if generic > cursor {
+            cursor = generic + 1;
+        }
+        let function = at(tokens, cursor) == "(";
+        if function {
+            if !typed {
+                continue;
+            }
+            let Some(close) = tokens[cursor].close else {
+                continue;
+            };
+            cursor = close + 1;
+        }
+        let (first, last) = if at(tokens, cursor) == "{" && (function || prev == "get") {
+            let Some(close) = tokens[cursor].close else {
+                continue;
+            };
+            let mut first = cursor + 1;
+            while first < close && at(tokens, first) != "return" {
+                first = tokens[first].close.unwrap_or(first) + 1
+            }
+            if first >= close {
+                continue;
+            }
+            (first + 1, close)
+        } else if at(tokens, cursor) == "=" {
+            let arrow = at(tokens, cursor + 1) == ">";
+            if function != arrow && prev != "get" {
+                continue;
+            }
+            let first = cursor + 1 + usize::from(arrow);
+            let mut end = first;
+            while end < tokens.len() && !matches!(at(tokens, end), ";" | "}" | "," | ")") {
+                end = tokens[end].close.unwrap_or(end) + 1
+            }
+            if end <= first || at(tokens, end) != ";" {
+                continue;
+            }
+            if !typed {
+                let mut root = first + usize::from(matches!(at(tokens, first), "const" | "new"));
+                if !widget(at(tokens, root)) && at(tokens, root + 1) == "." {
+                    root += 2
+                }
+                if !widget(at(tokens, root)) || !matches!(at(tokens, root + 1), "(" | "<" | ".") {
+                    continue;
+                }
+            }
+            (first, end - 1)
+        } else {
+            continue;
+        };
+        if first <= last && result.len() < 512 {
+            result.push(Binding {
+                name: i,
+                first,
+                last,
+                scope: blocks.last().copied(),
+                function,
+            });
+        }
+    }
+    result
+}
+
+pub(super) fn add_references(
+    source: &str,
+    tokens: &[Token<'_>],
+    scope: &Scope,
+    nodes: &[Node<'_>],
+    owners: &[Value],
+    out: &mut Vec<Value>,
+) {
+    let mut names = scope.names.clone();
+    add_names(&classes(tokens), &mut names);
+    let declarations = bindings(tokens, &names);
+    let mut local: HashMap<&str, Vec<&Binding>> = HashMap::new();
+    for b in &declarations {
+        local.entry(tokens[b.name].text).or_default().push(b)
+    }
+    let mut stack: Vec<usize> = vec![];
+    let mut cursor = 0;
+    for (i, t) in tokens.iter().enumerate() {
+        while cursor < nodes.len() && nodes[cursor].start <= i {
+            stack.push(cursor);
+            cursor += 1;
+        }
+        while stack.last().is_some_and(|&n| nodes[n].close < i) {
+            stack.pop();
+        }
+        let Some(&parent) = stack.last() else {
+            continue;
+        };
+        if i <= nodes[parent].open || i >= nodes[parent].close {
+            continue;
+        }
+        let function = local
+            .get(t.text)
+            .and_then(|list| {
+                list.iter()
+                    .rev()
+                    .find(|b| {
+                        b.scope.is_none_or(|(start, end)| start < i && i < end) && b.name != i
+                    })
+                    .map(|b| b.function)
+            })
+            .or_else(|| scope.values.get(t.text).copied());
+        let Some(function) = function else { continue };
+        let after = type_end(tokens, i + 1, tokens.len());
+        let next = if after > i + 1 { after + 1 } else { i + 1 };
+        if function != (at(tokens, next) == "(") {
+            continue;
+        }
+        let last = if function {
+            let Some(close) = tokens[next].close else {
+                continue;
+            };
+            close
+        } else {
+            i
+        };
+        if !matches!(at(tokens, last + 1), "," | ")" | "]" | ":" | ";") {
+            continue;
+        }
+        let first = if i >= 2 && at(tokens, i - 1) == "." {
+            i - 2
+        } else {
+            i
+        };
+        if first == 0
+            || !matches!(
+                at(tokens, first - 1),
+                "(" | "[" | "," | ":" | "?" | "return" | ">"
+            )
+        {
+            continue;
+        }
+        let symbol = source[..t.start].encode_utf16().count();
+        let id = symbol.to_string();
+        let line = source[..t.start].bytes().filter(|b| *b == b'\n').count() + 1;
+        let column = source[..t.start]
+            .rsplit('\n')
+            .next()
+            .unwrap()
+            .encode_utf16()
+            .count()
+            + 1;
+        let owner = owners
+            .iter()
+            .filter(|o| {
+                o["symbol"].as_u64().unwrap_or_default() <= symbol as u64
+                    && (symbol as u64) < o["end"].as_u64().unwrap_or_default()
+            })
+            .max_by_key(|o| o["symbol"].as_u64());
+        out.push(json!({"id":id,"symbol":symbol,"line":line,"column":column,"type":t.text,"component":true,
+            "referenceKind":if function{"function"}else{"variable"},"ownerComponent":owner,"parent":nodes[parent].id,
+            "properties":[],"arguments":[],"slots":[],"removable":false,"movable":false,"wrappable":false,"libraryWrappable":false,"libraryChildren":false}));
+    }
+    out.sort_by_key(|v| v["symbol"].as_u64());
 }

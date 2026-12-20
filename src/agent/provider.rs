@@ -115,6 +115,15 @@ impl Provider {
         client: &reqwest::Client,
         messages: Vec<Value>,
     ) -> Result<Value> {
+        self.text_chat(client, messages, 1024).await
+    }
+
+    pub(crate) async fn text_chat(
+        &self,
+        client: &reqwest::Client,
+        messages: Vec<Value>,
+        budget: usize,
+    ) -> Result<Value> {
         let mut input = json!({"model":self.model,"messages":messages,"stream":false});
         let official =
             Url::parse(&self.base_url).is_ok_and(|url| url.host_str() == Some("api.openai.com"));
@@ -122,7 +131,7 @@ impl Provider {
             "max_completion_tokens"
         } else {
             "max_tokens"
-        }] = json!(1024);
+        }] = json!(budget);
         let completion = read_json(self.request(client, input).await?).await?;
         let choice = &completion["choices"][0];
         let message = choice["message"]["content"]

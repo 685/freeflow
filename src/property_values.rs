@@ -99,7 +99,30 @@ pub(crate) async fn model(
         "\n"
     };
     let mut model = visual::values::model(expression, kind, color.as_deref(), eol)?;
-    if model["mode"] == "dart" && override_text.is_none() {
+    if model["mode"] == "call" {
+        // Ask Dart about this exact constructor in the enclosing file, even
+        // for nested drafts. The probe never touches the saved source.
+        let head = model["head"].as_str().unwrap_or_default();
+        if let Ok(text) = visual::edit_in(
+            &source.content,
+            &json!({"id":id,"operation":"expression","name":name,"expression":expression}),
+            scope,
+        ) && let Ok(detail) = visual::property_details_in(&text, id, name, scope)
+            && let Some(offset) = detail["offset"].as_u64()
+            && let Ok(signature) = signature(
+                jobs,
+                project,
+                &source.path,
+                &text,
+                offset as usize + head.trim_start().encode_utf16().count(),
+            )
+            .await
+            && let Ok(parameters) = library::parameters(&signature)
+        {
+            model["parameters"] = json!(parameters);
+        }
+    }
+    if model["mode"] == "dart" {
         let icons = value_type == "IconData";
         let reference = if icons {
             if expression.is_empty() {
@@ -195,6 +218,24 @@ pub(crate) async fn edit(
         }),
         scope,
     )?;
+    if save {
+        return Ok(json!({"source":save_checked(jobs,project,source,code).await?}));
+    }
+    jobs.analyzers
+        .saved_editor(
+            jobs,
+            project,
+            &json!({"action":"diagnose","path":source.path,"text":code}),
+        )
+        .await
+}
+
+pub(crate) async fn save_checked(
+    jobs: &Jobs,
+    project: &Project,
+    source: &Source,
+    code: String,
+) -> Result<Source> {
     let diagnostics = jobs
         .analyzers
         .saved_editor(
@@ -205,9 +246,7 @@ pub(crate) async fn edit(
             }),
         )
         .await?;
-    if !save {
-        return Ok(diagnostics);
-    }
+
     let errors: Vec<_> = diagnostics["diagnostics"]
         .as_array()
         .into_iter()
@@ -222,8 +261,6 @@ pub(crate) async fn edit(
             format!("Dart found a problem. {}", errors.join(" ")),
         ));
     }
-    let saved = jobs
-        .projects
-        .save(project, &source.path, code, source.revision.as_deref())?;
-    Ok(json!({"source":saved}))
+    jobs.projects
+        .save(project, &source.path, code, source.revision.as_deref())
 }

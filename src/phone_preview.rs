@@ -77,15 +77,22 @@ struct Builds {
 struct Site {
     host: String,
     key: String,
+    name: String,
     builds: RwLock<Builds>,
     stop: CancellationToken,
 }
 
 impl Site {
-    fn new(listener: &TcpListener, stop: CancellationToken) -> Result<Arc<Self>> {
+    fn new(
+        listener: &TcpListener,
+        stop: CancellationToken,
+        key: String,
+        name: String,
+    ) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             host: listener.local_addr()?.to_string(),
-            key: files::random_token(16)?,
+            key,
+            name,
             builds: RwLock::new(Builds {
                 building: true,
                 ..Default::default()
@@ -112,6 +119,8 @@ impl Site {
                 "/{key}/watch.js",
                 get(|| async { content(WATCH, "text/javascript; charset=utf-8") }),
             )
+            .route("/{key}/manifest.webmanifest", get(manifest))
+            .route("/{key}/icons/{size}", get(icon))
             .route("/{key}/status.json", get(status))
             .route("/{key}/app/{generation}/", get(index))
             .route("/{key}/app/{generation}/{*file}", get(asset))
@@ -162,6 +171,36 @@ async fn access(
             .insert(name, HeaderValue::from_static(value));
     }
     response
+}
+
+async fn manifest(State(site): State<Arc<Site>>) -> Response {
+    let mut response=Json(json!({"name":format!("{} · Freeflow",site.name),"short_name":site.name,
+        "start_url":"./","scope":"./","id":format!("/{}/",site.key),"display":"standalone","theme_color":"#17181d","background_color":"#17181d",
+        "icons":[{"src":"icons/192.png","sizes":"192x192","type":"image/png"},{"src":"icons/512.png","sizes":"512x512","type":"image/png"}]})).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/manifest+json"),
+    );
+    response
+}
+
+async fn icon(
+    State(site): State<Arc<Site>>,
+    RoutePath((_, size)): RoutePath<(String, String)>,
+) -> Result<Response> {
+    let file = match size.as_str() {
+        "192.png" => "icons/Icon-192.png",
+        "512.png" => "icons/Icon-512.png",
+        _ => return Ok(StatusCode::NOT_FOUND.into_response()),
+    };
+    let generation = site
+        .builds
+        .read()
+        .unwrap()
+        .current
+        .as_ref()
+        .map(|build| build.generation);
+    serve(&site, generation.unwrap_or_default(), file, false).await
 }
 
 async fn status(State(site): State<Arc<Site>>) -> Json<Value> {
@@ -228,15 +267,80 @@ async fn serve(site: &Site, generation: u64, relative: &str, navigation: bool) -
     stream(&file, None).await
 }
 
-pub async fn run(jobs: &Jobs, job: &Job, project: &Project, address: Ipv4Addr) -> Result<()> {
-    let sdk = jobs.flutter.require()?;
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Link {
+    address: Ipv4Addr,
+    port: u16,
+    key: String,
+}
+
+fn saved_file(home: &Path, id: &str) -> PathBuf {
+    home.join("phone-links").join(format!("{id}.json"))
+}
+pub fn saved_address(home: &Path, id: &str) -> Result<Option<Ipv4Addr>> {
+    Ok(files::read_json::<Link>(&saved_file(home, id))?.map(|link| link.address))
+}
+pub fn forget(home: &Path, id: &str) -> Result<()> {
+    match fs::remove_file(saved_file(home, id)) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.into()),
+        _ => Ok(()),
+    }
+}
+async fn listen(
+    home: &Path,
+    id: &str,
+    address: Ipv4Addr,
+    reusable: bool,
+) -> Result<(TcpListener, String)> {
+    let path = saved_file(home, id);
+    if reusable && let Some(link) = files::read_json::<Link>(&path)? {
+        if link.address != address
+            || link.port < 1024
+            || link.key.len() != 32
+            || !link.key.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(Problem::new(
+                422,
+                "The saved address changed. Revoke the link first or use a temporary link.",
+            ));
+        }
+        let listener=TcpListener::bind((address,link.port)).await.map_err(|_|Problem::new(422,"The saved address or port is unavailable. Try again, revoke the link or use a temporary link."))?;
+        return Ok((listener, link.key));
+    }
     let listener = TcpListener::bind((address, 0)).await.map_err(|_| {
         Problem::new(
             422,
             format!("Cannot listen on {address}. Choose a local address for this computer."),
         )
     })?;
-    let site = Site::new(&listener, job.cancel.child_token())?;
+    let key = files::random_token(16)?;
+    if reusable {
+        files::write_json(
+            &path,
+            &Link {
+                address,
+                port: listener.local_addr()?.port(),
+                key: key.clone(),
+            },
+        )?
+    }
+    Ok((listener, key))
+}
+pub async fn run(
+    jobs: &Jobs,
+    job: &Job,
+    project: &Project,
+    address: Ipv4Addr,
+    reusable: bool,
+) -> Result<()> {
+    let sdk = jobs.flutter.require()?;
+    let (listener, key) = listen(&jobs.projects.home, &project.id, address, reusable).await?;
+    let site = Site::new(
+        &listener,
+        job.cancel.child_token(),
+        key,
+        project.name.clone(),
+    )?;
     let url = site.url();
     let qr = QrCode::new(url.as_bytes())
         .map_err(Problem::internal)?
@@ -245,7 +349,7 @@ pub async fn run(jobs: &Jobs, job: &Job, project: &Project, address: Ipv4Addr) -
         .build();
     job.report(json!({
         "url": url, "qr": format!("data:image/svg+xml;base64,{}", STANDARD.encode(qr)),
-        "reloading": true,
+        "reloading": true,"reusable":reusable,
     }));
     job.log("Building a Flutter web preview for your phone.");
     let server = axum::serve(
@@ -373,9 +477,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn saved_phone_links_are_opt_in_and_revocable() {
+        let home = tempfile::tempdir().unwrap();
+        let start = |id, reuse| listen(home.path(), id, Ipv4Addr::LOCALHOST, reuse);
+        let (first, key) = start("project", true).await.unwrap();
+        let address = first.local_addr().unwrap();
+        assert!(start("project", true).await.is_err());
+        assert_ne!(start("project", false).await.unwrap().1, key);
+        assert_ne!(start("other", true).await.unwrap().1, key);
+        drop(first);
+        let (next, same) = start("project", true).await.unwrap();
+        assert_eq!(next.local_addr().unwrap(), address);
+        assert_eq!(key, same);
+        drop(next);
+        forget(home.path(), "project").unwrap();
+        assert_ne!(start("project", true).await.unwrap().1, key);
+    }
+
+    #[tokio::test]
     async fn phone_link_serves_versioned_web_builds_until_revoked() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        let site = Site::new(&listener, CancellationToken::new()).unwrap();
+        let site = Site::new(
+            &listener,
+            CancellationToken::new(),
+            files::random_token(16).unwrap(),
+            "Example".into(),
+        )
+        .unwrap();
         let url = site.url();
         let origin = format!("http://{}", site.host);
         let router = site

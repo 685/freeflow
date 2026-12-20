@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="freeflow-token" content="">
+<title>Pair · Freeflow</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:20px;max-width:1400px;background:#13161e;color:#edf0fa;font:15px/1.5 system-ui;display:flex;flex-direction:column;gap:14px;height:100dvh}
+header,footer,.panes{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+strong{color:#b4a1ff}#pair-status{margin-left:auto}.panes{flex:1;align-items:stretch;min-height:0}
+textarea{background:#1d212d;border:1px solid #444959;border-radius:10px;padding:16px;color:inherit;flex:1;min-width:0;resize:none;font:15px/1.6 Consolas,monospace;tab-size:2;white-space:pre}
+textarea:focus{outline:2px solid #9580ef}button{padding:10px 14px;border:0;border-radius:8px;cursor:pointer}footer{color:#bfc6d7}
+</style>
+<script type="module" src="/boot.js"></script>
+</head>
+<body>
+<header><strong>Freeflow / Pair</strong><span id="pair-path"></span><span id="pair-status" role="status">Connecting…</span></header>
+<div id="pair-conflict" hidden>Overlapping changes. Edit your draft on the left using the shared version on the right, then choose which to keep.
+<button id="pair-local">Send edited draft</button> <button id="pair-remote">Use shared version</button></div>
+<div class="panes"><textarea aria-label="Your draft" id="pair-draft" spellcheck="false" autocapitalize="off" disabled></textarea><textarea id="pair-other" aria-label="Shared version" readonly hidden></textarea></div>
+<footer>Shared draft only. The host can review and save it from Pair in Freeflow. Wait for sync before leaving.</footer>
+</body></html>

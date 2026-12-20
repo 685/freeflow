@@ -52,12 +52,17 @@ pub(crate) async fn open(name: String) -> Result {
     if name.is_empty() {
         let options: String = items(&parameters["parameters"])
             .iter()
-            .filter(|item| item["named"] == true)
-            .map(|item| {
+            .enumerate()
+            .map(|(index, item)| {
                 let name = string(&item["name"]);
+                let key = if item["named"] == true {
+                    name.to_string()
+                } else {
+                    format!("@{index}")
+                };
                 format!(
                     r#"<option value="{}">{} · {}</option>"#,
-                    h(name),
+                    h(&key),
                     h(name),
                     h(string(&item["kind"]))
                 )
@@ -85,12 +90,24 @@ pub(crate) async fn open(name: String) -> Result {
 }
 
 async fn choose(context: &Context, version: u64, name: String) -> Result {
-    let kind = EDIT.with_borrow(|edit| {
-        items(&edit.parameters)
-            .iter()
-            .find(|item| item["name"] == name && item["named"] == true)
-            .map_or("", |item| string(&item["kind"]))
-            .to_owned()
+    let (label, kind) = EDIT.with_borrow(|edit| {
+        let parameters = items(&edit.parameters);
+        let parameter =
+            if let Some(index) = name.strip_prefix('@').and_then(|v| v.parse::<usize>().ok()) {
+                parameters.get(index)
+            } else {
+                parameters
+                    .iter()
+                    .find(|item| item["name"] == name && item["named"] == true)
+            };
+        parameter
+            .map(|item| {
+                (
+                    string(&item["name"]).to_owned(),
+                    string(&item["kind"]).to_owned(),
+                )
+            })
+            .unwrap_or_else(|| (name.clone(), String::new()))
     });
     dom::text("value-status", "Reading property value…");
     let model = context
@@ -104,7 +121,7 @@ async fn choose(context: &Context, version: u64, name: String) -> Result {
             edit.name = name.clone();
             edit.removable = model["removable"] == true;
             edit.frames = vec![Frame {
-                label: name,
+                label,
                 kind,
                 model: model["model"].clone(),
                 parent: None,
@@ -189,15 +206,84 @@ fn icon_options(choices: &Value) -> String {
         .collect()
 }
 
+fn argument<'a>(model: &'a Value, index: usize) -> Option<&'a Value> {
+    let rows = items(&model["rows"]);
+    let name = string(&rows.get(index)?["label"]).trim();
+    let parameters = items(&model["parameters"]);
+    if !name.is_empty() {
+        return parameters
+            .iter()
+            .find(|p| p["named"] == true && p["name"] == name);
+    }
+    let position = rows[..index]
+        .iter()
+        .filter(|row| string(&row["label"]).trim().is_empty())
+        .count();
+    parameters
+        .iter()
+        .filter(|p| p["named"] == false)
+        .nth(position)
+}
+
 fn structured(frame: &Frame) -> String {
     let model = &frame.model;
     let mode = string(&model["mode"]);
     let rows = items(&model["rows"]);
+    if mode == "conditional" {
+        return rows.iter().enumerate().map(|(index,row)|{
+            let label=["Condition · Dart bool","When true","When false"][index];
+            let edit=if index==0 {String::new()}else{button(&format!("value-nested-{index}"),"Edit branch")};
+            format!(r#"<fieldset class="value-row"><legend>{label}</legend><textarea aria-label="{label}" id="value-row-code-{index}" rows="2" maxlength="65536">{}</textarea>{edit}</fieldset>"#,h(string(&row["value"])))
+        }).collect();
+    }
+    let suggestions: String = items(&model["parameters"])
+        .iter()
+        .filter(|p| p["named"] == true)
+        .map(|p| {
+            let name = h(string(&p["name"]));
+            let kind = h(string(&p["kind"]));
+            format!(r#"<option value="{name}">{kind}</option>"#)
+        })
+        .collect();
+    let missing: String = items(&model["parameters"])
+        .iter()
+        .enumerate()
+        .filter(|(index, p)| {
+            if p["named"] == true {
+                !rows.iter().any(|r| r["label"] == p["name"])
+            } else {
+                *index
+                    == rows
+                        .iter()
+                        .filter(|r| string(&r["label"]).is_empty())
+                        .count()
+            }
+        })
+        .map(|(index, p)| {
+            let name = h(string(&p["name"]));
+            let kind = h(string(&p["kind"]));
+            let required = if p["required"] == true {
+                " · required"
+            } else {
+                ""
+            };
+            format!(r#"<option value="{index}">{name} · {kind}{required}</option>"#)
+        })
+        .collect();
+    let add_field = if missing.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#"<label class="form-field"><span>Available parameters</span><select id="value-parameter">{missing}</select></label>{}"#,
+            button("value-add-parameter", "Add parameter")
+        )
+    };
     let body: String = rows.iter().enumerate().map(|(index,row)| {
         let n = index + 1;
         let row_label = h(string(&row["label"]));
+        let title=argument(model,index).map_or_else(||format!("Item {n}"),|p|format!("{} · {}",h(string(&p["name"])),h(string(&p["kind"]))));
         let label = if mode == "call" {
-            format!(r#"<label class="form-field"><span>Parameter name</span><input type="text" maxlength="180" id="value-row-label-{index}" value="{row_label}"></label>"#)
+            format!(r#"<label class="form-field"><span>Parameter name</span><input type="text" maxlength="180" list="value-fields" id="value-row-label-{index}" value="{row_label}"></label>"#)
         } else if row["label"].is_string() {
             format!(r#"<label class="form-field"><span>Key expression</span><textarea rows="1" maxlength="8192" id="value-row-label-{index}">{row_label}</textarea></label>{}"#,
                 button(&format!("value-key-{index}"),"Edit key"))
@@ -206,7 +292,7 @@ fn structured(frame: &Frame) -> String {
             format!(r#"<button type="button" class="button soft small" data-dialog-action="value-{action}-{index}" aria-label="{label} item {n}"{}>{label}</button>"#,
                 if *enabled { "" } else { " disabled" })
         }).collect();
-        format!(r#"<fieldset class="value-row"><legend>Item {n}</legend>{label}<label class="form-field"><span>Value</span><textarea id="value-row-code-{index}" rows="2" maxlength="65536">{}</textarea></label><div class="value-row-tools">{}{moves}</div></fieldset>"#,
+        format!(r#"<fieldset class="value-row"><legend>{title}</legend>{label}<label class="form-field"><span>Value</span><textarea id="value-row-code-{index}" rows="2" maxlength="65536">{}</textarea></label><div class="value-row-tools">{}{moves}</div></fieldset>"#,
             h(string(&row["value"])),button(&format!("value-nested-{index}"),"Edit value"))
     }).collect();
     let add = match mode {
@@ -215,7 +301,7 @@ fn structured(frame: &Frame) -> String {
         _ => "Add item",
     };
     format!(
-        r#"<div class="value-rows"><code class="value-shape-head">{}</code>{body}{}<code>{}</code></div>"#,
+        r#"<div class="value-rows"><datalist id="value-fields">{suggestions}</datalist><code class="value-shape-head">{}</code>{body}{add_field}{}<code>{}</code></div>"#,
         h(string(&model["head"])),
         button("value-add", add),
         h(string(&model["tail"]).trim())
@@ -231,6 +317,11 @@ fn render(root: bool) {
         let mode = if frame.model["mode"] == "dart" {
             button("value-visualize","Use visual editor")
         } else { button("value-dart","Dart expression") };
+        let branch=button("value-condition","Add condition");
+        let extend=if !matches!(string(&frame.model["mode"]),"list"|"set"|"map")
+            && matches!(frame.kind.split(['<','?']).next(),Some("List"|"Iterable"|"Set"|"Map")){
+            button("value-extend","Extend collection")
+        }else{String::new()};
         let controls = if nested { button("value-back","Back") }
             else {
                 format!("{}{}",button("value-check","Check Dart"),
@@ -239,7 +330,7 @@ fn render(root: bool) {
         let save = if nested { "Apply item" } else { "Save property" };
         let path = edit.frames.iter().map(|frame| h(&frame.label)).collect::<Vec<_>>().join(" / ");
         let kind = h(&frame.kind);
-        format!(r#"<p class="value-caption"><strong>{path}</strong><code>{kind}</code></p>{fields}<div id="value-status" class="property-check" role="status"></div><div class="form-error" role="alert"></div><div class="form-footer">{mode}{controls}<button type="submit" class="button primary">{save}</button></div>"#)
+        format!(r#"<p class="value-caption"><strong>{path}</strong><code>{kind}</code></p>{fields}<div id="value-status" class="property-check" role="status"></div><div class="form-error" role="alert"></div><div class="form-footer">{mode}{branch}{extend}{controls}<button type="submit" class="button primary">{save}</button></div>"#)
     });
     if root {
         dom::html(
@@ -286,7 +377,7 @@ fn expression(model: &mut Value) -> Result<String> {
             {
                 return Err(Error::new("Fill in each item or remove the empty row."));
             }
-            if index > 0 {
+            if index > 0 && model["mode"] != "conditional" {
                 code.push(',');
             }
             code.push_str(string(&row["before"]));
@@ -352,7 +443,35 @@ fn mutate(action: &str) -> Result {
         let frame = edit.frames.last_mut().unwrap();
         read_rows(&mut frame.model);
         let mode = string(&frame.model["mode"]);
-        if action == "value-add" {
+        if action == "value-add-parameter" {
+            let index = field("value-parameter")
+                .parse::<usize>()
+                .map_err(|_| Error::new("Choose a parameter."))?;
+            let parameter = items(&frame.model["parameters"])
+                .get(index)
+                .ok_or_else(|| Error::new("Refresh the parameters."))?;
+            let named = parameter["named"] == true;
+            let name = if named {
+                string(&parameter["name"]).to_owned()
+            } else {
+                String::new()
+            };
+            let before = frame.model["beforeNew"].clone();
+            let rows = frame.model["rows"].as_array_mut().unwrap();
+            if rows.len() >= 120 || named && rows.iter().any(|r| r["label"] == name) {
+                return Err(Error::new(
+                    "Choose an unused parameter in a call of fewer than 120 items.",
+                ));
+            }
+            let at = if named {
+                rows.len()
+            } else {
+                rows.iter()
+                    .position(|row| !string(&row["label"]).is_empty())
+                    .unwrap_or(rows.len())
+            };
+            rows.insert(at, json!({"before":before,"label":name,"value":""}));
+        } else if action == "value-add" {
             let before = frame.model["beforeNew"].clone();
             let label = if matches!(mode, "call" | "map") {
                 json!("")
@@ -408,6 +527,18 @@ pub(crate) async fn act(context: &Context, version: u64, action: &str) -> Result
     match action {
         "value-choose" => choose(context, version, field("value-property")).await?,
         "value-code" => super::open(EDIT.with_borrow(|edit| edit.name.clone())).await?,
+        "value-condition" => {
+            let (_, value) = draft()?;
+            EDIT.with_borrow_mut(|edit|{
+                let frame=edit.frames.last_mut().unwrap();
+                frame.model=json!({"mode":"conditional","itemType":frame.kind,"head":"(","tail":"","rows":[
+                    {"value":"","before":""},{"value":value,"before":") ? "},{"value":"","before":" : "}
+                ]});
+
+            });
+            render(false);
+            let _ = dom::id("value-row-code-0").focus();
+        }
         "value-dart" => {
             let (_, code) = draft()?;
             EDIT.with_borrow_mut(|edit| {
@@ -415,11 +546,27 @@ pub(crate) async fn act(context: &Context, version: u64, action: &str) -> Result
             });
             render(false);
         }
-        "value-visualize" => {
+        "value-visualize" | "value-extend" => {
             let (name, code) = draft()?;
             let kind = EDIT.with_borrow(|edit| edit.frames.last().unwrap().kind.clone());
+            let proposed = if action == "value-extend" {
+                if code.trim().is_empty() {
+                    return Err(Error::new("Enter the collection expression first."));
+                }
+                if kind.starts_with("List") || kind.starts_with("Iterable") {
+                    format!("[...({code})]")
+                } else {
+                    format!("{{...({code})}}")
+                }
+            } else {
+                code.clone()
+            };
             let next = context
-                .request("value-model", &name, json!({"dartType":kind,"draft":code}))
+                .request(
+                    "value-model",
+                    &name,
+                    json!({"dartType":kind,"draft":proposed}),
+                )
                 .await?;
             if dialogs::current_view(version) && draft().is_ok_and(|(_, current)| current == code) {
                 if next["model"]["mode"] == "dart" && !code.trim().is_empty() {
@@ -470,7 +617,8 @@ pub(crate) async fn act(context: &Context, version: u64, action: &str) -> Result
         _ if action.starts_with("value-nested-") || action.starts_with("value-key-") => {
             nested(context, version, action).await?
         }
-        _ if action == "value-add"
+        _ if action == "value-add-parameter"
+            || action == "value-add"
             || action.starts_with("value-up-")
             || action.starts_with("value-down-")
             || action.starts_with("value-remove-") =>
@@ -500,7 +648,10 @@ async fn nested(context: &Context, version: u64, action: &str) -> Result {
         let row = items(&frame.model["rows"]).get(index)?;
         Some((
             edit.name.clone(),
-            string(&frame.model[kind_field]).to_owned(),
+            argument(&frame.model, index)
+                .map(|p| string(&p["kind"]))
+                .unwrap_or_else(|| string(&frame.model[kind_field]))
+                .to_owned(),
             string(&row[part]).to_owned(),
             edit.render_version,
         ))
@@ -522,8 +673,17 @@ async fn nested(context: &Context, version: u64, action: &str) -> Result {
                 .get(index)
                 .is_some_and(|row| string(&row[part]) == code)
             {
+                let label = if frame.model["mode"] == "conditional" {
+                    if index == 1 {
+                        "When true".into()
+                    } else {
+                        "When false".into()
+                    }
+                } else {
+                    format!("{caption} {}", index + 1)
+                };
                 edit.frames.push(Frame {
-                    label: format!("{caption} {}", index + 1),
+                    label,
                     kind,
                     model: next["model"].clone(),
                     parent: Some((index, part)),

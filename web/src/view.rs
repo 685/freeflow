@@ -250,6 +250,18 @@ fn widget_rows(
                 && items(&state.visual["componentTypes"])
                     .iter()
                     .any(|name| name.as_str() == Some(kind.split('<').next().unwrap_or(kind)));
+        let symbol = match node["referenceKind"].as_str().or_else(|| {
+            if definition {
+                node["ownerComponent"]["kind"].as_str()
+            } else {
+                None
+            }
+        }) {
+            Some("function") => "function",
+            Some("variable") => "variable",
+            _ if component => "component",
+            _ => widget_icon(kind),
+        };
         let caption = if definition {
             format!("{} · {kind}", string(&node["ownerComponent"]["name"]))
         } else {
@@ -266,7 +278,7 @@ fn widget_rows(
             String::new()
         };
         output.push_str(&format!(r#"<button type="button" class="tree-row{}{}" {attribute}="{}"{placement} data-widget-depth="{depth}" style="--depth:{}" draggable="{}" aria-pressed="{selected}"{expands} title="{title}">{chevron}<span class="tree-symbol">{}</span><span class="tree-label ellipsis">{}</span>{hint}</button>"#,
-            if selected { " selected" } else { "" }, if component { " component-row" } else { "" }, h(id), depth.min(10), !rendered && original["removable"] == true, icon(if component { "component" } else { widget_icon(kind) }, 16), h(&caption)));
+            if selected { " selected" } else { "" }, if component { " component-row" } else { "" }, h(id), depth.min(10), !rendered && original["removable"] == true, icon(symbol,16), h(&caption)));
         if children && !collapsed {
             widget_rows(state, groups, id, depth + 1, rendered, output);
         }
@@ -356,9 +368,7 @@ fn property(item: &Value) -> String {
         tools.push_str(&format!(r#"<button type="button" class="property-code" data-property-theme="{}" data-design-kind="{design_kind}" aria-label="Choose {} from Theme">{}Theme</button>"#,h(name),h(name),icon("palette",12)));
     }
     if item["codeEditable"] == true {
-        if item["editable"] != true && !item["conditional"].is_object() {
-            tools.push_str(&format!(r#"<button type="button" class="property-code" data-property-value="{}" aria-label="Edit {} value">Edit value</button>"#, h(name), h(name)));
-        }
+        tools.push_str(&format!(r#"<button type="button" class="property-code" data-property-value="{}" aria-label="Edit {} value">Edit value</button>"#, h(name), h(name)));
         tools.push_str(&format!(r#"<button type="button" class="property-code" data-property-code="{}" aria-label="Edit {} as Dart" title="Edit Dart expression">{}Dart</button>"#, h(name), h(name), icon("code", 12)));
     }
     if item["removable"] == true {
@@ -576,6 +586,22 @@ pub fn inspector(state: &State) {
         content.push_str(&format!(r#"<button type="button" class="icon-button" data-widget-action="remove" aria-label="Remove widget" title="Remove widget">{}</button>"#, icon("trash", 16)));
     }
     content.push_str("</div></div>");
+    if node["collection"] == true {
+        content.push_str(&format!(r#"<p class="inspect-note">Moving or removing this row affects the whole Dart expression, including all generated widgets.</p><pre>{}</pre>"#,h(string(&node["label"]))));
+        html("inspector", content);
+        return;
+    }
+    if node["referenceKind"].is_string() {
+        content.push_str(&crate::component_panel::controls(node, false));
+        content.push_str(
+            r#"<p class="inspect-note">Open the definition to edit this shared widget.</p>"#,
+        );
+        html(
+            "inspector",
+            format!("{}{content}", crate::component_panel::navigation(state)),
+        );
+        return;
+    }
     content.push_str(r#"<button type="button" class="button outline small" data-widget-action="switch-constructor">Change constructor</button>"#);
     content.push_str(&crate::widget_clipboard::controls(node, false));
     content.push_str(&crate::component_panel::controls(node, false));
@@ -666,6 +692,7 @@ pub fn editor(state: &State) {
     let source = &state.source;
     let editing = state.mode != Mode::Design && !state.project.is_null();
     let planning = state.mode == Mode::Plan && !state.plan_markdown;
+    disabled("pair", source.is_null() && file.ends_with(".dart"));
     hidden("editor", !editing || source.is_null() || planning);
     hidden(
         "dart-tools",

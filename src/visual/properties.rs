@@ -28,6 +28,22 @@ pub(super) fn access(node: &Node<'_>, tokens: &[Token<'_>], name: &str) -> (bool
 }
 
 fn target<'a>(node: &Node<'a>, tokens: &[Token<'a>], name: &str) -> Result<Target<'a>> {
+    if let Some(index) = name.strip_prefix('@').and_then(|v| v.parse::<usize>().ok()) {
+        let mut positional = node.args.iter().copied().filter(|arg| arg.name.is_none());
+        if index > positional.clone().count() {
+            return Err(Problem::new(
+                422,
+                "Set the preceding positional parameters first.",
+            ));
+        }
+        return Ok(Target {
+            open: node.open,
+            args: node.args.clone(),
+            arg: positional.nth(index),
+            name: None,
+            create: None,
+        });
+    }
     let known = node.spec.fields.iter().find(|item| {
         item.name == name
             || item
@@ -282,6 +298,19 @@ pub(super) fn edit_expression(
             source,
             tokens[arg.expression].start,
             tokens[arg.span.last].end,
+            &value,
+        ));
+    }
+    if name.starts_with('@') && target.name.is_none() {
+        if let Some(first_named) = target.args.iter().find(|arg| arg.name.is_some()) {
+            let pos = tokens[first_named.span.first].start;
+            return Ok(replace(source, pos, pos, &format!("{value}, ")));
+        }
+        return Ok(append(
+            source,
+            tokens,
+            target.open,
+            target.args.last().map(|arg| arg.span),
             &value,
         ));
     }

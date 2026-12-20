@@ -7,6 +7,7 @@ use std::{
     sync::LazyLock,
 };
 
+mod collections;
 mod components;
 mod design;
 pub(crate) mod library;
@@ -14,10 +15,10 @@ mod properties;
 pub(crate) mod values;
 pub(crate) use components::Scope;
 pub(crate) use components::component_at;
-pub(crate) use design::import_reference;
 pub(crate) use design::{
     design_binding, design_import, design_reference, design_values, edit_design_value,
 };
+pub(crate) use design::{discovered_value, edit_discovered, import_reference};
 #[cfg(test)]
 pub use properties::{property_completion, property_details};
 pub(crate) use properties::{property_completion_in, property_details_in};
@@ -582,7 +583,8 @@ fn inspect_in<'a>(source: &'a str, scope: &Scope) -> Result<(Vec<Token<'a>>, Vec
     let tokens = tokenize(source)?;
     let mut custom = scope.names.clone();
     custom.extend(scope.external.clone());
-    components::add_names(&components::classes(&tokens), &mut custom);
+    let classes = components::classes(&tokens);
+    components::add_names(&classes, &mut custom);
     let mut nodes: Vec<Node<'_>> = vec![];
     let mut parents: Vec<usize> = vec![];
     let (mut last_start, mut line, mut line_start, mut position) = (0, 1, 0, 0);
@@ -624,7 +626,15 @@ fn inspect_in<'a>(source: &'a str, scope: &Scope) -> Result<(Vec<Token<'a>>, Vec
                     .checked_sub(1)
                     .is_some_and(|prior| question(&tokens, prior)))
             || (at(&tokens, close + 1) == "=" && at(&tokens, close + 2) == ">")
-            || (custom.contains(kind) && at(&tokens, open + 1) == "{")
+            || (custom.contains(kind)
+                && (at(&tokens, open + 1) == "{"
+                    || (at(&tokens, close + 1) == ";"
+                        && classes.iter().any(|class| {
+                            class.name == kind
+                                && class.open < i
+                                && i < class.close
+                                && matches!(at(&tokens, start.saturating_sub(1)), "{" | ";" | "}")
+                        }))))
         {
             continue;
         }
@@ -821,11 +831,22 @@ pub(crate) fn outline_in(source: &str, scope: &Scope) -> Result<Value> {
     let (tokens, nodes) = inspect_in(source, scope)?;
     let modifiers = modifier_children(&tokens, &nodes);
     let mut owners = components::owners(source, &tokens, scope);
+    let inner: Vec<_> = owners
+        .iter()
+        .filter(|o| o["kind"].is_string())
+        .filter_map(|o| o["buildStart"].as_u64().zip(o["buildEnd"].as_u64()))
+        .collect();
     for owner in &mut owners {
         if let Some((start, end)) = owner["buildStart"].as_u64().zip(owner["buildEnd"].as_u64()) {
             owner["widget"] = nodes
                 .iter()
-                .find(|node| start <= node.symbol as u64 && (node.symbol as u64) < end)
+                .find(|node| {
+                    start <= node.symbol as u64
+                        && (node.symbol as u64) < end
+                        && !inner.iter().any(|&(a, b)| {
+                            a > start && a <= node.symbol as u64 && (node.symbol as u64) < b
+                        })
+                })
                 .map_or(Value::Null, |node| json!(node.id));
         }
     }
@@ -837,7 +858,7 @@ pub(crate) fn outline_in(source: &str, scope: &Scope) -> Result<Value> {
     );
     let mut component_types: Vec<_> = component_types.into_iter().collect();
     component_types.sort();
-    let output: Vec<_> = nodes.iter().zip(modifiers).map(|(node, modifier)| {
+    let mut output: Vec<_> = nodes.iter().zip(modifiers).map(|(node, modifier)| {
         let properties: Vec<_> = node.spec.fields.iter().map(|item| {
             let context = property(node, item, &tokens);
             let span = context.arg.map(|arg| Span { first: arg.expression, ..arg.span });
@@ -870,7 +891,7 @@ pub(crate) fn outline_in(source: &str, scope: &Scope) -> Result<Value> {
         let label = properties.iter().find(|item| matches!(item["name"].as_str(), Some("text" | "label")))
             .map(|item| &item["value"]);
         let kind = if node.constructor.is_empty() { node.kind.to_owned() } else { format!("{}.{}", node.kind, node.constructor) };
-        let owner = owners.iter().find(|owner| owner["symbol"].as_u64().unwrap_or(u64::MAX) <= node.symbol as u64 && (node.symbol as u64) < owner["end"].as_u64().unwrap_or_default());
+        let owner = owners.iter().filter(|owner| owner["symbol"].as_u64().unwrap_or(u64::MAX) <= node.symbol as u64 && (node.symbol as u64) < owner["end"].as_u64().unwrap_or_default()).max_by_key(|owner|owner["symbol"].as_u64());
         json!({ "id": node.id, "type": kind, "line": node.line, "column": node.column,
             "symbol":node.symbol,"component":node.component,
             "ownerComponent":owner,
@@ -880,6 +901,8 @@ pub(crate) fn outline_in(source: &str, scope: &Scope) -> Result<Value> {
             "movable": membership.as_ref().is_some_and(|entry| entry.list.is_some()),
             "listSlot": membership.as_ref().and_then(|entry| entry.slot), "wrappable": !typed_app_bar, "libraryChildren": !CATALOG.widgets.contains_key(node.kind) || !slots.is_empty() })
     }).collect();
+    components::add_references(source, &tokens, scope, &nodes, &owners, &mut output);
+    collections::outline(source, &tokens, &nodes, &mut output);
     Ok(
         json!({ "palette": CATALOG.palette.iter().map(|(name, _)| name).collect::<Vec<_>>(),
         "wrappers": CATALOG.wrappers.iter().map(|(name, _)| name).collect::<Vec<_>>(), "nodes": output,
@@ -1413,6 +1436,9 @@ pub(crate) fn edit_in(source: &str, command: &Value, scope: &Scope) -> Result<St
     }
     let (tokens, nodes) = inspect_in(source, scope)?;
     let field = |name| command[name].as_str().unwrap_or_default();
+    if field("id").starts_with("group-") || field("target").starts_with("group-") {
+        return collections::edit(source, &tokens, &nodes, command);
+    }
     let node = nodes
         .iter()
         .find(|node| node.id == field("id"))

@@ -8,6 +8,9 @@ use wasm_bindgen_futures::JsFuture;
 use web_sys::{HtmlElement, KeyboardEvent, MouseEvent};
 
 pub fn controls(node: &Value, menu: bool) -> String {
+    if node["collection"] == true || node["referenceKind"].is_string() {
+        return crate::component_panel::controls(node, menu);
+    }
     let mut output = if menu {
         String::new()
     } else {

@@ -42,6 +42,10 @@ pub(crate) enum View {
     Devices {
         project: String,
     },
+    Pair {
+        project: String,
+        data: Value,
+    },
     PhonePreview {
         project: String,
     },
@@ -1529,6 +1533,17 @@ async fn act(view: View, version: u64, action: &str, element: &Element) -> Resul
         }
         View::PhonePreview { project } if current(&project) => {
             crate::phone_preview::act(&project, version, action).await?;
+        }
+        View::Pair { project, data } if current(&project) => {
+            if let Err(error) = crate::pair::act(&project, &data, version, action).await {
+                if current_view(version)
+                    && let Some(message) = dom::find("#modal .form-error")
+                {
+                    message.set_text_content(Some(&error.message));
+                } else {
+                    return Err(error);
+                }
+            }
         }
         View::WebPublish { project } if current(&project) => {
             crate::web_publish::act(&project, version, action).await?;

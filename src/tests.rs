@@ -965,6 +965,25 @@ fn property_expressions_edit_callbacks_and_nested_values_without_replacing_other
 }
 
 #[test]
+fn positional_values_support_multiple_arguments_and_no_gaps() {
+    let source = "class Tile extends StatelessWidget {}\nWidget x=Tile(1, 2, key: key);";
+    let tree = visual::outline(source).unwrap();
+    let id = &tree["nodes"][0]["id"];
+    let command = |name: &str| json!({"id":id,"operation":"expression","name":name,"expression":"flag ? 3 : 4"});
+    assert!(
+        visual::edit(source, &command("@1"))
+            .unwrap()
+            .ends_with("Tile(1, flag ? 3 : 4, key: key);")
+    );
+    assert!(
+        visual::edit(source, &command("@2"))
+            .unwrap()
+            .ends_with("Tile(1, 2, flag ? 3 : 4, key: key);")
+    );
+    assert!(visual::edit(source, &command("@3")).is_err());
+}
+
+#[test]
 fn property_resets_preserve_comments_and_cannot_remove_positional_values() {
     for source in [
         "Widget build() => Text('Keep', maxLines: 2);",
@@ -2086,4 +2105,48 @@ async fn windows_batch_launcher_handles_spaced_paths() {
     .unwrap();
     assert!(result.success());
     assert_eq!(lines, ["an argument"]);
+}
+
+#[test]
+fn widget_value_nodes_resolve_local_and_imported_declarations() {
+    let (_home, projects, project) = fixture();
+    fs::write(
+        project.root.join("lib/shared.dart"),
+        "Widget piece() {return Text('P');} const footer = Text('footer');",
+    )
+    .unwrap();
+    let source = "// 😀\r\nimport 'shared.dart' as ui; class Page extends StatelessWidget {Widget title()=> Text('title'); Widget build(context){ final badge=const Icon(Icons.star); final total=1; return Column(children:[title(),badge,ui.piece(),ui.footer,Text('$total')]); }}";
+    fs::write(project.root.join("lib/main.dart"), source).unwrap();
+    let tree = server::read_widgets(&projects, &project, "lib/main.dart").unwrap();
+    let nodes = tree["nodes"].as_array().unwrap();
+    let column = nodes.iter().find(|n| n["type"] == "Column").unwrap();
+    assert_eq!(column["ownerComponent"]["widget"], column["id"]);
+    let refs: Vec<_> = nodes
+        .iter()
+        .filter(|n| n["referenceKind"].is_string())
+        .collect();
+    assert_eq!(refs.len(), 4);
+    for (node, (name, kind)) in refs.iter().zip([
+        ("title", "function"),
+        ("badge", "variable"),
+        ("piece", "function"),
+        ("footer", "variable"),
+    ]) {
+        assert_eq!(node["type"], name);
+        assert_eq!(node["referenceKind"], kind);
+        assert_eq!(node["parent"], column["id"]);
+    }
+    for name in ["title", "badge"] {
+        let owner = nodes
+            .iter()
+            .find(|n| n["ownerComponent"]["name"] == name)
+            .unwrap();
+        let symbol = owner["ownerComponent"]["symbol"].as_u64().unwrap();
+        assert_eq!(owner["ownerComponent"]["widget"], owner["id"]);
+        assert!(
+            visual::component_at(source, symbol, name)
+                .unwrap()
+                .is_some()
+        );
+    }
 }

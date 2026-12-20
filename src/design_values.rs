@@ -15,6 +15,7 @@ pub fn catalog(projects: &Projects, project: &Project, input: &Value) -> Result<
             return Err(Problem::new(400, "Choose a Dart file inside lib."));
         }
     }
+    let mut paths = Vec::new();
     let mut stamp = String::new();
     for file in tree
         .entries
@@ -24,6 +25,7 @@ pub fn catalog(projects: &Projects, project: &Project, input: &Value) -> Result<
         })
         .take(128)
     {
+        paths.push(&file.path);
         if let Ok(metadata) = crate::files::project_file(&project.root, &file.path, false)
             .and_then(|path| std::fs::metadata(path).map_err(Into::into))
         {
@@ -115,7 +117,9 @@ pub fn catalog(projects: &Projects, project: &Project, input: &Value) -> Result<
             entries.push(entry);
         }
     }
-    Ok(json!({"entries":entries,"truncated":truncated,"scannedFiles":files,"version":version}))
+    Ok(
+        json!({"entries":entries,"truncated":truncated,"scannedFiles":files,"version":version,"paths":paths}),
+    )
 }
 
 pub fn read(projects: &Projects, project: &Project, input: &Value) -> Result<Value> {
@@ -179,7 +183,11 @@ pub async fn check(jobs: &Jobs, project: &Project, input: &Value) -> Result<Valu
             "This theme file changed. Refresh the design values.",
         ));
     }
-    let text = visual::edit_design_value(&source.content, input)?;
+    let text = if input["anchor"].is_object() {
+        visual::edit_discovered(&source.content, input)?
+    } else {
+        visual::edit_design_value(&source.content, input)?
+    };
     jobs.analyzers
         .editor(
             jobs,

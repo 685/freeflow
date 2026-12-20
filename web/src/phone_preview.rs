@@ -68,6 +68,11 @@ fn render(data: &Value) {
         } else {
             String::new()
         };
+        let hint = if details["reusable"] == true {
+            r#"<p class="dialog-help">In the phone browser, choose Add to Home Screen. Stop sharing pauses this link. Reuse it on the same local address or revoke it to prevent future access.</p>"#
+        } else {
+            ""
+        };
         let status = if reloading {
             "Building the Flutter preview…"
         } else if details["compileError"].is_string() {
@@ -78,7 +83,7 @@ fn render(data: &Value) {
         format!(
             r#"<div class="form">
                 <p role="status">{status}</p>
-                {share}{error}
+                {share}{hint}{error}
                 <details><summary>Connection help</summary><p>Use the same network on both devices. If Windows blocks the connection, allow Freeflow through the firewall on your private network.</p></details>
                 <div class="form-row">{}{}{}</div>
             </div>"#,
@@ -87,7 +92,14 @@ fn render(data: &Value) {
             button("stop", "Stop sharing", "soft", false),
         )
     } else {
-        let address = string(&data["address"]);
+        let saved = data["saved"].as_str();
+        let address = saved.unwrap_or_else(|| string(&data["address"]));
+        let checked = if saved.is_some() { " checked" } else { "" };
+        let revoke = if saved.is_some() {
+            button("revoke", "Revoke saved link", "outline", false)
+        } else {
+            String::new()
+        };
         format!(
             r#"<form class="form">
                 <p>Open a live Flutter web preview on a phone connected to the same network.</p>
@@ -96,7 +108,9 @@ fn render(data: &Value) {
                     <input name="address" inputmode="decimal" maxlength="15" value="{address}" placeholder="192.168.1.12">
                   </label>
                 </details>
-                {error}
+                <label class="check-row"><input type="checkbox" name="reusable"{checked}>Reuse this project link across sessions</label>
+                <p class="dialog-help">Use a trusted private network. Anyone with a saved link can view future previews when you share with that link again. The address and port must stay available.</p>
+                {revoke}{error}
                 <div class="form-error" role="alert"></div>
                 <div class="form-footer"><button type="submit" class="button primary">Start sharing</button></div>
             </form>"#,
@@ -168,7 +182,7 @@ pub async fn act(project: &str, version: u64, action: &str) -> Result {
             crate::console(true);
             Ok(())
         }
-        "reload" | "stop" => {
+        "reload" | "stop" | "revoke" => {
             project_post(project, ROUTE, json!({"action":action})).await?;
             refresh(project).await
         }

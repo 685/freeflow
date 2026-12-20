@@ -17,6 +17,9 @@ mod language;
 mod launcher_icons;
 mod mcp;
 mod modifier_kind;
+mod pair;
+#[cfg(test)]
+mod pair_merge;
 mod phone_preview;
 mod preview;
 mod processes;
@@ -29,6 +32,7 @@ mod stores;
 mod supabase;
 #[cfg(test)]
 mod tests;
+mod theme_discovery;
 mod visual;
 mod widget_library;
 

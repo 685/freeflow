@@ -12,6 +12,7 @@ mod editor_assist;
 mod firebase_admin;
 #[path = "../../src/modifier_kind.rs"]
 mod modifier_kind;
+mod pair;
 mod phone_preview;
 mod planner;
 mod preview_canvas;
@@ -1083,7 +1084,10 @@ fn inspector_events() {
                     select(file, code_mode()).await?;
                     editor::go_to(
                         node["line"].as_u64().unwrap_or_default(),
-                        string(&node["id"]).parse().unwrap_or_default(),
+                        string(&node["id"])
+                            .trim_start_matches("group-")
+                            .parse()
+                            .unwrap_or_default(),
                     );
                     Ok(())
                 });
@@ -1111,6 +1115,11 @@ fn code_mode() -> Mode {
 
 #[wasm_bindgen(start)]
 fn start() -> std::result::Result<(), JsValue> {
+    if ui::find("#pair-draft").is_some() {
+        pair::join();
+        return Ok(());
+    }
+    pair::initialize();
     ui::icons();
     editor::initialize();
     editor_assist::initialize();

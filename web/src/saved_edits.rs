@@ -51,6 +51,7 @@ pub fn writing(route: &str, method: &str) -> Option<(String, u64)> {
                 "widgets"
                     | "theme"
                     | "asset"
+                    | "pair"
                     | "theme-values"
                     | "theme-binding"
                     | "widget-library-insert"
